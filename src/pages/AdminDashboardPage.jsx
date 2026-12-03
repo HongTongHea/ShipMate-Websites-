@@ -14,6 +14,7 @@ import {
   saveAdminSession,
   updateStoredAdminUser,
 } from '../utils/adminAuth';
+import { apiUrl } from '../utils/api';
 import '../styles/admin.css';
 
 const CATEGORY_OPTIONS = [
@@ -321,7 +322,7 @@ export default function AdminDashboardPage() {
 
   const adminFetch = useCallback(
     async (url, options = {}) => {
-      const res = await fetch(url, {
+      const res = await fetch(apiUrl(url), {
         ...options,
         headers: getAdminAuthHeaders(options.headers || {}),
       });
@@ -347,7 +348,7 @@ export default function AdminDashboardPage() {
     let cancelled = false;
     (async () => {
       try {
-        const res = await fetch('/api/admin/me', {
+        const res = await fetch(apiUrl('/api/admin/me'), {
           headers: getAdminAuthHeaders(),
         });
         const data = await res.json().catch(() => ({}));
@@ -371,9 +372,9 @@ export default function AdminDashboardPage() {
     setLoading(true);
     try {
       const [hRes, fRes, bRes, uRes, iRes, eRes] = await Promise.all([
-        fetch('/api/health').then((r) => r.json()).catch(() => ({ ok: false, error: 'API server offline (port 4000)' })),
-        fetch('/api/library/forms').then((r) => r.json()).catch(() => ({ ok: false, forms: [] })),
-        fetch('/api/blog/posts').then((r) => r.json()).catch(() => ({ ok: false, posts: [] })),
+        fetch(apiUrl('/api/health')).then((r) => r.json()).catch(() => ({ ok: false, error: 'API server offline' })),
+        fetch(apiUrl('/api/library/forms')).then((r) => r.json()).catch(() => ({ ok: false, forms: [] })),
+        fetch(apiUrl('/api/blog/posts')).then((r) => r.json()).catch(() => ({ ok: false, posts: [] })),
         adminFetch('/api/users').then((r) => r.json()).catch(() => ({ ok: false, users: [] })),
         adminFetch('/api/inquiries/hazdox').then((r) => r.json()).catch(() => ({ ok: false, inquiries: [] })),
         adminFetch('/api/settings/email').then((r) => r.json()).catch(() => ({ ok: false })),
@@ -401,7 +402,7 @@ export default function AdminDashboardPage() {
     setLoginSuccess('');
     setLoggingIn(true);
     try {
-      const res = await fetch('/api/admin/login', {
+      const res = await fetch(apiUrl('/api/admin/login'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -424,7 +425,7 @@ export default function AdminDashboardPage() {
         setLoginErr(data.error || 'Invalid credentials.');
       }
     } catch {
-      setLoginErr('Cannot reach API server on port 4000. Make sure server/index.js is running.');
+      setLoginErr('Cannot reach API server. Check that your Cloudflare Worker or local API server is running.');
     } finally {
       setLoggingIn(false);
     }
@@ -436,7 +437,7 @@ export default function AdminDashboardPage() {
     try {
       const token = getAdminToken();
       if (token) {
-        await fetch('/api/admin/logout', {
+        await fetch(apiUrl('/api/admin/logout'), {
           method: 'POST',
           headers: getAdminAuthHeaders({ 'Content-Type': 'application/json' }),
         });
@@ -492,7 +493,7 @@ export default function AdminDashboardPage() {
     }
     setForgotLoading(true);
     try {
-      const res = await fetch('/api/admin/forgot-password', {
+      const res = await fetch(apiUrl('/api/admin/forgot-password'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email }),
@@ -506,7 +507,7 @@ export default function AdminDashboardPage() {
       setForgotCode('');
       setForgotStep(2);
     } catch (err) {
-      setForgotErr(err.message || 'Cannot reach API server on port 4000.');
+      setForgotErr(err.message || 'Cannot reach API server.');
     } finally {
       setForgotLoading(false);
     }
@@ -522,7 +523,7 @@ export default function AdminDashboardPage() {
     }
     setForgotLoading(true);
     try {
-      const res = await fetch('/api/admin/verify-reset-code', {
+      const res = await fetch(apiUrl('/api/admin/verify-reset-code'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: forgotId.trim().toLowerCase(), code: cleanCode }),
@@ -553,7 +554,7 @@ export default function AdminDashboardPage() {
     }
     setForgotLoading(true);
     try {
-      const res = await fetch('/api/admin/reset-password', {
+      const res = await fetch(apiUrl('/api/admin/reset-password'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

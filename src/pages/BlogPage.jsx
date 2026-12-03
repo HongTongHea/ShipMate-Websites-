@@ -5,6 +5,7 @@ import { REAL_BLOG_POSTS } from '../data/blogData';
 import { ArrowIcon, ExternalIcon, SearchIcon } from '../components/Icons';
 import Reveal from '../components/Reveal';
 import useDocumentTitle from '../hooks/useDocumentTitle';
+import { apiUrl } from '../utils/api';
 
 export default function BlogPage() {
   useDocumentTitle('ShipMate Blog — Dangerous Goods Training & Consulting');
@@ -16,7 +17,7 @@ export default function BlogPage() {
   // Load live Blog Posts from MySQL API (gracefully falls back to REAL_BLOG_POSTS if offline)
   useEffect(() => {
     let mounted = true;
-    fetch('/api/blog/posts')
+    fetch(apiUrl('/api/blog/posts'))
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (mounted && data?.ok && Array.isArray(data.posts) && data.posts.length > 0) {

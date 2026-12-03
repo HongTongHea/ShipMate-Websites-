@@ -4,6 +4,7 @@ import { IMAGES } from '../data/shipmateData';
 import { ArrowIcon, ExternalIcon } from '../components/Icons';
 import Reveal from '../components/Reveal';
 import useDocumentTitle from '../hooks/useDocumentTitle';
+import { apiUrl } from '../utils/api';
 
 function buildFallbackContactEmail({ recipient, name, email, topic, message }) {
   const subject = `Contact Message — ${name} (${topic})`;
@@ -50,7 +51,7 @@ export default function ContactPage() {
 
   useEffect(() => {
     let mounted = true;
-    fetch('/api/settings/email/public')
+    fetch(apiUrl('/api/settings/email/public'))
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (mounted && data?.ok) {
@@ -77,7 +78,7 @@ export default function ContactPage() {
     };
 
     try {
-      const res = await fetch('/api/inquiries/contact', {
+      const res = await fetch(apiUrl('/api/inquiries/contact'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),

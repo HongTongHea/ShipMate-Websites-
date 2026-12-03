@@ -4,6 +4,7 @@ import { IMAGES, PORTALS } from '../data/shipmateData';
 import { ArrowIcon, CheckIcon, ExternalIcon } from '../components/Icons';
 import Reveal from '../components/Reveal';
 import useDocumentTitle from '../hooks/useDocumentTitle';
+import { apiUrl } from '../utils/api';
 
 function buildFallbackKitEmail({ recipient, name, email, system, notes }) {
   const subject = `Kit Order & Quote Request — ${name} (${system})`;
@@ -50,7 +51,7 @@ export default function KitsPage() {
 
   useEffect(() => {
     let mounted = true;
-    fetch('/api/settings/email/public')
+    fetch(apiUrl('/api/settings/email/public'))
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (mounted && data?.ok) {
@@ -77,7 +78,7 @@ export default function KitsPage() {
     };
 
     try {
-      const res = await fetch('/api/inquiries/kits', {
+      const res = await fetch(apiUrl('/api/inquiries/kits'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),

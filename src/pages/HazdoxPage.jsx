@@ -4,6 +4,7 @@ import { IMAGES, PORTALS } from '../data/shipmateData';
 import { ArrowIcon, CheckIcon, ExternalIcon } from '../components/Icons';
 import Reveal from '../components/Reveal';
 import useDocumentTitle from '../hooks/useDocumentTitle';
+import { apiUrl } from '../utils/api';
 
 const CARRIERS = [
   'UPS Ground', 'UPS Air', 'FedEx Ground', 'FedEx Express', 'U.S. Postal Service (USPS)',
@@ -64,7 +65,7 @@ export default function HazdoxPage() {
 
   useEffect(() => {
     let mounted = true;
-    fetch('/api/settings/email/public')
+    fetch(apiUrl('/api/settings/email/public'))
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (mounted && data?.ok) {
@@ -96,7 +97,7 @@ export default function HazdoxPage() {
     };
 
     try {
-      const res = await fetch('/api/inquiries/hazdox', {
+      const res = await fetch(apiUrl('/api/inquiries/hazdox'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),

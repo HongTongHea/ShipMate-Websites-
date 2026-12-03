@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getAdminAuthHeaders } from '../utils/adminAuth';
+import { apiUrl } from '../utils/api';
 
 const ALIGN_CLASSES = ['rte-img-left', 'rte-img-center', 'rte-img-right', 'rte-img-inline'];
 const SIZE_PRESETS = [25, 50, 75, 100];
@@ -681,7 +682,7 @@ export default function RichTextEditor({
       try {
         const fd = new FormData();
         fd.append('imageFile', file);
-        const res = await fetch('/api/uploads/image', {
+        const res = await fetch(apiUrl('/api/uploads/image'), {
           method: 'POST',
           headers: getAdminAuthHeaders(),
           body: fd,
@@ -717,7 +718,7 @@ export default function RichTextEditor({
       try {
         const fd = new FormData();
         fd.append('videoFile', file);
-        const res = await fetch('/api/uploads/video', {
+        const res = await fetch(apiUrl('/api/uploads/video'), {
           method: 'POST',
           headers: getAdminAuthHeaders(),
           body: fd,

@@ -1,9 +1,12 @@
 # Dependencies
 node_modules/
 server/node_modules/
+cloudflare-api/node_modules/
 
-# Production build output
+# Production build & local Cloudflare state
 dist/
+.wrangler/
+cloudflare-api/.wrangler/
 
 # Environment variables
 .env

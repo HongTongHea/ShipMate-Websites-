@@ -4,6 +4,14 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
+      "source": "/api/:path*",
+      "destination": "https://shipmate-api.tonghear1111.workers.dev/api/:path*"
+    },
+    {
+      "source": "/uploads/:path*",
+      "destination": "https://shipmate-api.tonghear1111.workers.dev/uploads/:path*"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }

@@ -10,6 +10,7 @@ import {
 import { ExternalIcon } from '../components/Icons';
 import Reveal from '../components/Reveal';
 import useDocumentTitle from '../hooks/useDocumentTitle';
+import { apiUrl } from '../utils/api';
 
 const REG_FILTERS = [
   ['all', 'All Agencies (25)'],
@@ -29,7 +30,7 @@ export default function LibraryPage() {
   // Load live Sample Forms from MySQL API (falls back gracefully to static SAMPLE_FORMS if API offline)
   useEffect(() => {
     let mounted = true;
-    fetch('/api/library/forms')
+    fetch(apiUrl('/api/library/forms'))
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (mounted && data?.ok && Array.isArray(data.forms) && data.forms.length > 0) {

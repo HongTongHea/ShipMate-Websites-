@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { REAL_BLOG_POSTS } from '../data/blogData';
 import { ArrowIcon, ExternalIcon } from '../components/Icons';
 import useDocumentTitle from '../hooks/useDocumentTitle';
+import { apiUrl } from '../utils/api';
 
 export default function BlogPostPage() {
   const { slug } = useParams();
@@ -11,7 +12,7 @@ export default function BlogPostPage() {
 
   useEffect(() => {
     let mounted = true;
-    fetch('/api/blog/posts')
+    fetch(apiUrl('/api/blog/posts'))
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (mounted && data?.ok && Array.isArray(data.posts) && data.posts.length > 0) {

@@ -1,0 +1,1899 @@
+import { REAL_BLOG_POSTS } from '../../src/data/blogData.js';
+
+const VALID_CATEGORIES = new Set(['ground', 'air', 'ocean', 'multimodal', 'international', 'waste']);
+const VALID_BLOG_CATEGORIES = {
+  regulations: 'Regulations',
+  'accident-history': 'Accident History',
+  'e-learning': 'E-Learning',
+  'covid-19': 'Covid-19',
+  'company-values': 'Company Values',
+};
+const VALID_ROLES = new Set(['Admin', 'Editor', 'Viewer']);
+const VALID_STATUSES = new Set(['Active', 'Inactive']);
+const VALID_INQUIRY_STATUSES = new Set(['New', 'Reviewed', 'Replied']);
+const VALID_EMAIL_PROVIDERS = new Set(['mailto', 'smtp', 'resend']);
+
+const TOKEN_TTL_SESSION_MS = 12 * 60 * 60 * 1000; // 12 hours
+const TOKEN_TTL_REMEMBER_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
+const MAX_D1_UPLOAD_BYTES = 1.5 * 1024 * 1024; // 1.5 MB D1 fallback cap (use R2 for larger files)
+
+const TRUSTED_IFRAME_SRC =
+  /^https:\/\/(www\.youtube\.com\/embed\/|www\.youtube-nocookie\.com\/embed\/|player\.vimeo\.com\/video\/)[a-zA-Z0-9_\-?&=/%.]+$/i;
+
+const SEED_FORMS = [
+  ['Ground Bill of Lading', 'ground', 'U.S. DOT 49 CFR Surface', 'https://www.shipmate.com/wp-content/uploads/2020/11/0001-2-scaled.jpg', 'https://www.shipmate.com/forms/dgd_gnd.pdf', 1],
+  ['Straight Bill of Lading', 'ground', 'Domestic Highway Freight', 'https://www.shipmate.com/wp-content/uploads/2020/11/straight_bol1024_1.jpg', 'https://www.shipmate.com/forms/straight_bol.pdf', 2],
+  ['Dangerous Goods Declaration (Air)', 'air', 'IATA / ICAO Air Cargo', 'https://www.shipmate.com/wp-content/uploads/2020/11/dgd_air1024_1-1.jpg', 'https://www.shipmate.com/forms/dgd_air.pdf', 3],
+  ['Air Waybill', 'air', 'International Air Transport', 'https://www.shipmate.com/wp-content/uploads/2020/11/air_waybill1024_1-1.jpg', 'https://www.shipmate.com/forms/air_waybill.pdf', 4],
+  ['Notification to Captain (NOTOC)', 'air', 'Flight Crew DG Notification', 'https://www.shipmate.com/wp-content/uploads/2020/11/notoc1024_1.jpg', 'https://www.shipmate.com/forms/notoc.pdf', 5],
+  ['IMO Dangerous Goods Declaration', 'ocean', 'IMDG Code Maritime', 'https://www.shipmate.com/wp-content/uploads/2020/11/dgd_ocn1024_1.jpg', 'https://www.shipmate.com/forms/dgd_ocn.pdf', 6],
+  ['Multimodal Dangerous Goods Declaration', 'multimodal', 'Combined Surface / Ocean', 'https://www.shipmate.com/wp-content/uploads/2020/11/dgd_multi1024_1.jpg', 'https://www.shipmate.com/forms/dgd_multi.pdf', 7],
+  ['DOD Multimodal Dangerous Goods Declaration (DD-2890)', 'multimodal', 'U.S. Dept. of Defense', 'https://www.shipmate.com/wp-content/uploads/2020/11/DD28901024_1-1.jpg', 'https://www.shipmate.com/forms/DD2890.pdf', 8],
+  ['Transport of Dangerous Goods Declaration (Canada TDGR)', 'international', 'Transport Canada TDGR', 'https://www.shipmate.com/wp-content/uploads/2020/11/dgd_canada1024_1.jpg', 'https://www.shipmate.com/forms/dgd_canada.pdf', 9],
+  ['Dangerous Goods Declaration (Mexico SCT NOM)', 'international', 'Mexico SCT Regulations', 'https://www.shipmate.com/wp-content/uploads/2020/11/dgd_mexico1024_1.jpg', 'https://www.shipmate.com/forms/dgd_mexico.pdf', 10],
+  ['ADR Dangerous Goods Declaration', 'international', 'EU ADR Road Transport', 'https://www.shipmate.com/wp-content/uploads/2020/11/dgd_adr1024_1-1.jpg', 'https://www.shipmate.com/forms/dgd_adr.pdf', 11],
+  ['Shipper’s Letter of Instruction', 'international', 'Export / Forwarder Instruction', 'https://www.shipmate.com/wp-content/uploads/2020/11/SLI1024_1.jpg', 'https://www.shipmate.com/forms/SLI.pdf', 12],
+  ['Canada Customs Invoice', 'international', 'Cross-Border Customs', 'https://www.shipmate.com/wp-content/uploads/2020/11/cci1024_1-1.jpg', 'https://www.shipmate.com/forms/cci.pdf', 13],
+  ['NAFTA Certificate of Origin', 'international', 'North American Trade', 'https://www.shipmate.com/wp-content/uploads/2020/11/nafta1024_1.jpg', 'https://www.shipmate.com/forms/nafta.pdf', 14],
+  ['Uniform Hazardous Waste Manifest', 'waste', 'U.S. EPA RCRA Waste', 'https://www.shipmate.com/wp-content/uploads/2020/11/uhwm1024_1.jpg', 'https://www.shipmate.com/forms/uhwm.pdf', 15],
+  ['Non-Hazardous Waste Manifest', 'waste', 'Industrial Waste Tracking', 'https://www.shipmate.com/wp-content/uploads/2020/11/non_haz_manifest1024_1.jpg', 'https://www.shipmate.com/forms/non_haz_manifest.pdf', 16],
+];
+
+// ==================== CRYPTO & SECURITY HELPERS (WEB CRYPTO) ====================
+
+function bytesToHex(bytes) {
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function hexToBytes(hex) {
+  const clean = String(hex || '').trim();
+  const out = new Uint8Array(clean.length / 2);
+  for (let i = 0; i < out.length; i++) {
+    out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
+  }
+  return out;
+}
+
+function timingSafeEqualHex(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+async function hashPassword(password) {
+  const iterations = 100000;
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const keyMaterial = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(String(password)),
+    'PBKDF2',
+    false,
+    ['deriveBits']
+  );
+  const derived = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', hash: 'SHA-256', salt, iterations },
+    keyMaterial,
+    256
+  );
+  return `pbkdf2:${iterations}:${bytesToHex(salt)}:${bytesToHex(new Uint8Array(derived))}`;
+}
+
+async function verifyPassword(password, stored) {
+  const parts = String(stored || '').split(':');
+  if (parts.length !== 4 || parts[0] !== 'pbkdf2') return false;
+  const iterations = Number(parts[1]);
+  if (!Number.isFinite(iterations) || iterations < 1000) return false;
+  const salt = hexToBytes(parts[2]);
+  const expectedHex = parts[3];
+  const keyMaterial = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(String(password)),
+    'PBKDF2',
+    false,
+    ['deriveBits']
+  );
+  const derived = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', hash: 'SHA-256', salt, iterations },
+    keyMaterial,
+    256
+  );
+  return timingSafeEqualHex(expectedHex, bytesToHex(new Uint8Array(derived)));
+}
+
+function generateAuthToken() {
+  return bytesToHex(crypto.getRandomValues(new Uint8Array(32)));
+}
+
+function generateSixDigitCode() {
+  const arr = new Uint32Array(1);
+  crypto.getRandomValues(arr);
+  return String(100000 + (arr[0] % 900000));
+}
+
+function extractAuthToken(request, bodyObj = null) {
+  const authHeader = String(request.headers.get('authorization') || '').trim();
+  if (/^bearer\s+/i.test(authHeader)) {
+    return authHeader.replace(/^bearer\s+/i, '').trim();
+  }
+  const customHeader = String(request.headers.get('x-auth-token') || '').trim();
+  if (customHeader) return customHeader;
+  const bodyToken = String(bodyObj?.token || '').trim();
+  return bodyToken || '';
+}
+
+function maskEmailAddress(email) {
+  const str = String(email || '').trim();
+  const at = str.indexOf('@');
+  if (at <= 1) return str;
+  const local = str.slice(0, at);
+  const domain = str.slice(at + 1);
+  const visible = local.slice(0, Math.min(2, local.length));
+  return `${visible}***@${domain}`;
+}
+
+// ==================== HTML & TEXT HELPERS ====================
+
+function slugify(text) {
+  const base = String(text || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 120);
+  return base || `post-${Date.now()}`;
+}
+
+function sanitizeHtml(raw) {
+  return String(raw || '')
+    .replace(/<\s*(script|style|object|embed)[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi, '')
+    .replace(/<\s*iframe\b([^>]*)>[\s\S]*?<\s*\/\s*iframe\s*>/gi, (match, attrs) => {
+      const srcMatch = attrs.match(/\bsrc\s*=\s*(?:"([^"]+)"|'([^']+)')/i);
+      const src = srcMatch ? (srcMatch[1] || srcMatch[2] || '').trim() : '';
+      return TRUSTED_IFRAME_SRC.test(src) ? match : '';
+    })
+    .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/javascript\s*:/gi, '');
+}
+
+function escapeHtmlBasic(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function escapeHtmlAttr(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function textToBlocks(rawText) {
+  const str = String(rawText || '').trim();
+  if (!str) return [];
+  if (/<[a-z][\s\S]*>/i.test(str)) {
+    return [{ type: 'html', html: sanitizeHtml(str) }];
+  }
+  return str
+    .split(/\n\s*\n/)
+    .map((chunk) => chunk.trim())
+    .filter(Boolean)
+    .map((chunk) => {
+      if (chunk.startsWith('## ')) return { type: 'h4', text: chunk.slice(3).trim() };
+      const lines = chunk.split('\n').map((l) => l.trim()).filter(Boolean);
+      if (lines.length > 1 && lines.every((l) => l.startsWith('- '))) {
+        return { type: 'ul', items: lines.map((l) => l.slice(2).trim()) };
+      }
+      return { type: 'p', text: chunk };
+    });
+}
+
+function blocksToHtml(blocks) {
+  if (!Array.isArray(blocks)) return '';
+  return blocks
+    .map((b) => {
+      if (b.type === 'html') return b.html || '';
+      if (b.type === 'h4') return `<h2>${escapeHtmlBasic(b.text)}</h2>`;
+      if (b.type === 'ul') {
+        const lis = (b.items || []).map((i) => `<li>${escapeHtmlBasic(i)}</li>`).join('');
+        return `<ul>${lis}</ul>`;
+      }
+      if (b.type === 'img' && b.src) {
+        const alt = escapeHtmlAttr(b.alt || '');
+        const src = escapeHtmlAttr(b.src);
+        const styleAttr = b.maxWidth ? ` style="max-width: ${escapeHtmlAttr(b.maxWidth)};"` : '';
+        return `<p><img class="rte-img rte-img-center" src="${src}" alt="${alt}"${styleAttr} /></p>`;
+      }
+      if (b.type === 'p' || b.type === 'meta') return `<p>${escapeHtmlBasic(b.text)}</p>`;
+      return '';
+    })
+    .filter(Boolean)
+    .join('');
+}
+
+// ==================== ROW MAPPERS ====================
+
+function mapForm(row) {
+  return {
+    id: row.id,
+    title: row.title,
+    category: row.category,
+    meta: row.meta,
+    src: row.image_url,
+    image_url: row.image_url,
+    pdf: row.pdf_url,
+    pdf_url: row.pdf_url,
+    sort_order: row.sort_order,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+  };
+}
+
+function mapUser(row) {
+  const hasActiveSession = Boolean(
+    row.auth_token &&
+      (!row.token_expires_at || new Date(row.token_expires_at).getTime() > Date.now())
+  );
+  return {
+    id: row.id,
+    full_name: row.full_name,
+    username: row.username,
+    email: row.email,
+    role: row.role,
+    status: row.status,
+    has_active_session: hasActiveSession,
+    token_expires_at: row.token_expires_at || null,
+    last_login_at: row.last_login_at,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+  };
+}
+
+function mapBlogPost(row) {
+  let blocks = [];
+  let links = [];
+  try { blocks = JSON.parse(row.blocks_json || '[]'); } catch { blocks = []; }
+  try { links = JSON.parse(row.links_json || '[]'); } catch { links = []; }
+  return {
+    id: row.id,
+    slug: row.slug,
+    title: row.title,
+    date: row.published_date,
+    published_date: row.published_date,
+    author: row.author,
+    category: row.category,
+    categoryLabel: row.category_label,
+    readTime: row.read_time,
+    img: row.image_url,
+    image_url: row.image_url,
+    imgAlt: row.image_alt || row.title,
+    imgContain: Boolean(row.img_contain),
+    sourceUrl: row.source_url || '',
+    excerpt: row.excerpt,
+    blocks,
+    links,
+    content_text: blocksToHtml(blocks),
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+  };
+}
+
+function buildInquiryEmailData({ inquiryType = 'hazdox', recipient, fullName, senderEmail, modes, productTier, message, inquiryId }) {
+  const isKit = inquiryType === 'kit';
+  const isContact = inquiryType === 'contact';
+  const modeList = Array.isArray(modes) && modes.length > 0 ? modes.join(', ') : 'Not specified';
+  const subject = isKit
+    ? `Kit Order & Quote Request${inquiryId ? ` #${inquiryId}` : ''} — ${fullName} (${productTier})`
+    : isContact
+      ? `Contact Message${inquiryId ? ` #${inquiryId}` : ''} — ${fullName} (${productTier})`
+      : `HazDox™ Inquiry${inquiryId ? ` #${inquiryId}` : ''} — ${fullName} (${productTier} Products)`;
+
+  const bodyLines = isKit
+    ? [
+        'Hello ShipMate Automotive Kit Team,',
+        '',
+        'A new Automotive Return Kit Order & Quote Request was submitted on the ShipMate website:',
+        '',
+        `Contact Name: ${fullName}`,
+        `Email: ${senderEmail}`,
+        `Automotive System / Part Category: ${productTier}`,
+        '',
+        'Estimated Kit Quantity & Notes:',
+        message || '(No additional notes provided)',
+      ]
+    : isContact
+      ? [
+          'Hello ShipMate Compliance Team,',
+          '',
+          'A new Contact Message was submitted on the ShipMate website:',
+          '',
+          `Name: ${fullName}`,
+          `Email: ${senderEmail}`,
+          `Topic: ${productTier}`,
+          '',
+          'Message:',
+          message || '(No message provided)',
+        ]
+      : [
+          'Hello ShipMate Compliance Team,',
+          '',
+          'A new HazDox™ Inquiry was submitted on the ShipMate website:',
+          '',
+          `Full Name: ${fullName}`,
+          `Work Email: ${senderEmail}`,
+          `Modes of Transport & Carriers: ${modeList}`,
+          `Approximate Hazardous Products: ${productTier} Products`,
+          '',
+          'Project Details / Message:',
+          message || '(No additional message provided)',
+        ];
+
+  const body = bodyLines.join('\n');
+  const mailtoUrl = `mailto:${encodeURIComponent(recipient)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  const gmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(recipient)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  const gmailThreadUrl = `https://mail.google.com/mail/u/0/#search/${encodeURIComponent(`"${subject}"`)}`;
+  const replySubject = `Re: ${subject}`;
+  const replyBody = isKit
+    ? `Hi ${fullName},\n\nThank you for your Automotive Return Kit order & quote request for ${productTier}.\n\nBest regards,\nShipMate, Inc. Compliance Team\n+1 (310) 370-3600`
+    : isContact
+      ? `Hi ${fullName},\n\nThank you for contacting ShipMate, Inc. regarding ${productTier}.\n\nBest regards,\nShipMate, Inc. Compliance Team\n+1 (310) 370-3600`
+      : `Hi ${fullName},\n\nThank you for your HazDox™ inquiry regarding ${productTier} hazardous products (${modeList}).\n\nBest regards,\nShipMate, Inc. Compliance Team\n+1 (310) 370-3600`;
+  const replyMailtoUrl = `mailto:${encodeURIComponent(senderEmail)}?subject=${encodeURIComponent(replySubject)}&body=${encodeURIComponent(replyBody)}`;
+  const replyGmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(senderEmail)}&su=${encodeURIComponent(replySubject)}&body=${encodeURIComponent(replyBody)}`;
+
+  return { subject, body, mailtoUrl, gmailUrl, gmailThreadUrl, replyMailtoUrl, replyGmailUrl };
+}
+
+function mapInquiry(row) {
+  let modes = [];
+  try { modes = JSON.parse(row.transport_modes_json || '[]'); } catch { modes = []; }
+  const inquiryType = row.inquiry_type === 'kit' ? 'kit' : row.inquiry_type === 'contact' ? 'contact' : 'hazdox';
+  const links = buildInquiryEmailData({
+    inquiryType,
+    recipient: row.recipient_email,
+    fullName: row.full_name,
+    senderEmail: row.sender_email,
+    modes,
+    productTier: row.product_tier,
+    message: row.message,
+    inquiryId: row.id,
+  });
+  return {
+    id: row.id,
+    inquiry_type: inquiryType,
+    full_name: row.full_name,
+    sender_email: row.sender_email,
+    recipient_email: row.recipient_email,
+    subject: row.subject || links.subject,
+    transport_modes: modes,
+    product_tier: row.product_tier,
+    message: row.message,
+    email_delivery_status: row.email_delivery_status,
+    email_delivery_note: row.email_delivery_note || '',
+    status: row.status,
+    mailto_url: links.mailtoUrl,
+    gmail_url: links.gmailUrl,
+    gmail_thread_url: links.gmailThreadUrl,
+    reply_mailto_url: links.replyMailtoUrl,
+    reply_gmail_url: links.replyGmailUrl,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+  };
+}
+
+// ==================== RESPONSE & CORS HELPERS ====================
+
+function buildCorsHeaders(request, env) {
+  const allowed = String(env.ALLOWED_ORIGINS || '*').trim();
+  const origin = request.headers.get('origin') || '*';
+  let allowOrigin = '*';
+  if (allowed !== '*') {
+    const list = allowed.split(',').map((s) => s.trim()).filter(Boolean);
+    allowOrigin = list.includes(origin) ? origin : list[0] || '*';
+  }
+  return {
+    'Access-Control-Allow-Origin': allowOrigin,
+    'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Auth-Token',
+    'Access-Control-Max-Age': '86400',
+  };
+}
+
+function jsonResponse(data, status, corsHeaders) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      ...corsHeaders,
+    },
+  });
+}
+
+async function readJsonBody(request) {
+  try {
+    return await request.json();
+  } catch {
+    return {};
+  }
+}
+
+// ==================== FILE STORAGE (R2 OR D1 FALLBACK) ====================
+
+function arrayBufferToBase64(buffer) {
+  const bytes = new Uint8Array(buffer);
+  const chunkSize = 0x8000;
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
+function base64ToUint8Array(base64) {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+function sanitizeFilename(originalName, fallbackExt) {
+  const raw = String(originalName || `file${fallbackExt}`);
+  const lastDot = raw.lastIndexOf('.');
+  const ext = lastDot > 0 ? raw.slice(lastDot).toLowerCase().replace(/[^.a-z0-9]/g, '') || fallbackExt : fallbackExt;
+  const base = (lastDot > 0 ? raw.slice(0, lastDot) : raw)
+    .replace(/[^a-zA-Z0-9_-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 48) || 'upload';
+  return `${Date.now()}-${base}${ext}`;
+}
+
+async function storeUploadedFile(env, request, file, folder, fallbackExt) {
+  const filename = sanitizeFilename(file.name, fallbackExt);
+  const storageKey = `${folder}/${filename}`;
+  const contentType = file.type || (fallbackExt === '.pdf' ? 'application/pdf' : fallbackExt === '.mp4' ? 'video/mp4' : 'image/jpeg');
+  const buf = await file.arrayBuffer();
+  const origin = new URL(request.url).origin;
+
+  if (env.UPLOADS) {
+    await env.UPLOADS.put(storageKey, buf, {
+      httpMetadata: { contentType },
+    });
+    return { url: `${origin}/uploads/${storageKey}`, filename, contentType };
+  }
+
+  if (buf.byteLength > MAX_D1_UPLOAD_BYTES) {
+    throw new Error(
+      'File exceeds 1.5 MB D1 upload limit. Bind a Cloudflare R2 bucket (UPLOADS) in wrangler.toml for large PDFs/videos, or paste a direct URL.'
+    );
+  }
+
+  const base64 = arrayBufferToBase64(buf);
+  await env.DB.prepare(
+    'INSERT OR REPLACE INTO uploaded_files (storage_key, content_type, data_base64, size_bytes) VALUES (?, ?, ?, ?)'
+  )
+    .bind(storageKey, contentType, base64, buf.byteLength)
+    .run();
+
+  return { url: `${origin}/uploads/${storageKey}`, filename, contentType };
+}
+
+// ==================== D1 SEEDING & SETTINGS ====================
+
+let seededIsolate = false;
+
+async function ensureSeeded(env) {
+  if (seededIsolate) return;
+  const db = env.DB;
+  if (!db) throw new Error('D1 binding "DB" is not configured in wrangler.toml.');
+
+  const defaultRecipient = env.HAZDOX_RECIPIENT_EMAIL || 'steve@shipmate.com';
+  const defaultAdminUser = env.ADMIN_USER || 'admin';
+  const defaultAdminPass = env.ADMIN_PASS || 'shipmate2026';
+
+  // Ensure default email_settings row exists
+  await db
+    .prepare(
+      `INSERT OR IGNORE INTO email_settings
+       (id, recipient_email, provider, smtp_host, smtp_port, smtp_secure, smtp_user, smtp_pass, from_email, resend_api_key, auto_redirect)
+       VALUES (1, ?, ?, '', 587, 0, '', '', ?, ?, 1)`
+    )
+    .bind(
+      defaultRecipient,
+      env.RESEND_API_KEY ? 'resend' : 'mailto',
+      env.FROM_EMAIL || defaultRecipient,
+      env.RESEND_API_KEY || ''
+    )
+    .run();
+
+  // Seed default admin users if table is empty
+  const userRow = await db.prepare('SELECT COUNT(*) AS cnt FROM admin_users').first();
+  if (!userRow || Number(userRow.cnt) === 0) {
+    const adminHash = await hashPassword(defaultAdminPass);
+    const staffHash = await hashPassword('shipmate2026');
+    const seedUsers = [
+      ['Steven C. Hunt', defaultAdminUser, 'steve@shipmate.com', adminHash, 'Admin', 'Active'],
+      ['Kris M. Hunt', 'kris', 'kris@shipmate.com', staffHash, 'Admin', 'Active'],
+      ['Pamela C. Postuma', 'pamela', 'pamela@shipmate.com', staffHash, 'Editor', 'Active'],
+      ['Christian Hunt', 'christian', 'christian@shipmate.com', staffHash, 'Editor', 'Active'],
+    ];
+    await db.batch(
+      seedUsers.map((u) =>
+        db
+          .prepare(
+            'INSERT OR IGNORE INTO admin_users (full_name, username, email, password_hash, role, status) VALUES (?, ?, ?, ?, ?, ?)'
+          )
+          .bind(...u)
+      )
+    );
+  }
+
+  // Seed default 16 library forms if table is empty
+  const formRow = await db.prepare('SELECT COUNT(*) AS cnt FROM library_forms').first();
+  if (!formRow || Number(formRow.cnt) === 0) {
+    await db.batch(
+      SEED_FORMS.map((f) =>
+        db
+          .prepare(
+            'INSERT INTO library_forms (title, category, meta, image_url, pdf_url, sort_order) VALUES (?, ?, ?, ?, ?, ?)'
+          )
+          .bind(...f)
+      )
+    );
+  }
+
+  // Seed default 9 blog posts if table is empty
+  const blogRow = await db.prepare('SELECT COUNT(*) AS cnt FROM blog_posts').first();
+  if ((!blogRow || Number(blogRow.cnt) === 0) && Array.isArray(REAL_BLOG_POSTS) && REAL_BLOG_POSTS.length > 0) {
+    await db.batch(
+      REAL_BLOG_POSTS.map((p) => {
+        const cat = VALID_BLOG_CATEGORIES[p.category] ? p.category : 'regulations';
+        return db
+          .prepare(
+            `INSERT OR IGNORE INTO blog_posts
+             (slug, title, published_date, author, category, category_label, read_time, image_url, image_alt, img_contain, source_url, excerpt, blocks_json, links_json)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          )
+          .bind(
+            p.id,
+            p.title,
+            p.date,
+            p.author,
+            cat,
+            p.categoryLabel || VALID_BLOG_CATEGORIES[cat] || 'Regulations',
+            p.readTime || '4 min read',
+            p.img,
+            p.imgAlt || p.title,
+            p.imgContain ? 1 : 0,
+            p.sourceUrl || '',
+            p.excerpt,
+            JSON.stringify(p.blocks || []),
+            JSON.stringify(p.links || [])
+          );
+      })
+    );
+  }
+
+  seededIsolate = true;
+}
+
+async function getEmailSettings(env) {
+  const defaultRecipient = env.HAZDOX_RECIPIENT_EMAIL || 'steve@shipmate.com';
+  const row = await env.DB.prepare('SELECT * FROM email_settings WHERE id = 1 LIMIT 1').first();
+  if (row) {
+    return {
+      recipient_email: row.recipient_email || defaultRecipient,
+      provider: VALID_EMAIL_PROVIDERS.has(row.provider) ? row.provider : 'mailto',
+      smtp_host: row.smtp_host || '',
+      smtp_port: Number(row.smtp_port || 587),
+      smtp_secure: Boolean(row.smtp_secure),
+      smtp_user: row.smtp_user || '',
+      smtp_pass: row.smtp_pass || '',
+      from_email: row.from_email || row.smtp_user || defaultRecipient,
+      resend_api_key: row.resend_api_key || env.RESEND_API_KEY || '',
+      auto_redirect: Boolean(row.auto_redirect),
+      updated_at: row.updated_at || null,
+    };
+  }
+  return {
+    recipient_email: defaultRecipient,
+    provider: env.RESEND_API_KEY ? 'resend' : 'mailto',
+    smtp_host: '',
+    smtp_port: 587,
+    smtp_secure: false,
+    smtp_user: '',
+    smtp_pass: '',
+    from_email: defaultRecipient,
+    resend_api_key: env.RESEND_API_KEY || '',
+    auto_redirect: true,
+    updated_at: null,
+  };
+}
+
+async function dispatchRealEmail(settings, { to, replyTo, subject, text, html }) {
+  if (settings.provider === 'resend' && settings.resend_api_key) {
+    try {
+      const resp = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${settings.resend_api_key}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          from: settings.from_email || 'ShipMate <onboarding@resend.dev>',
+          to: [to],
+          reply_to: replyTo,
+          subject,
+          text,
+          html,
+        }),
+      });
+      const json = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        return {
+          status: 'Delivery Failed',
+          note: json?.message || `Resend API HTTP ${resp.status}`,
+        };
+      }
+      return {
+        status: 'Sent via Resend API',
+        note: `Delivered to ${to}${json?.id ? ` (ID: ${json.id})` : ''}`,
+      };
+    } catch (err) {
+      return { status: 'Delivery Failed', note: err.message };
+    }
+  }
+
+  if (settings.provider === 'smtp') {
+    return {
+      status: 'Delivery Failed',
+      note: 'Cloudflare Workers uses HTTPS Email APIs instead of raw SMTP sockets. Select "Resend Email API" in Settings and enter a free Resend API key (resend.com).',
+    };
+  }
+
+  return {
+    status: 'Email Redirect Ready',
+    note: `Stored in Cloudflare D1 & prepared direct email redirect to ${to}`,
+  };
+}
+
+async function requireAdminAuth(request, env, corsHeaders) {
+  const token = extractAuthToken(request);
+  if (!token) {
+    return {
+      error: jsonResponse({ ok: false, error: 'Authentication required. Please sign in.' }, 401, corsHeaders),
+    };
+  }
+  const user = await env.DB.prepare('SELECT * FROM admin_users WHERE auth_token = ? LIMIT 1')
+    .bind(token)
+    .first();
+  if (!user) {
+    return {
+      error: jsonResponse(
+        { ok: false, error: 'Invalid or expired session token. Please sign in again.' },
+        401,
+        corsHeaders
+      ),
+    };
+  }
+  if (user.status !== 'Active') {
+    await env.DB.prepare('UPDATE admin_users SET auth_token = NULL, token_expires_at = NULL WHERE id = ?')
+      .bind(user.id)
+      .run();
+    return {
+      error: jsonResponse({ ok: false, error: 'This user account is currently Inactive.' }, 403, corsHeaders),
+    };
+  }
+  if (user.token_expires_at && new Date(user.token_expires_at).getTime() <= Date.now()) {
+    await env.DB.prepare('UPDATE admin_users SET auth_token = NULL, token_expires_at = NULL WHERE id = ?')
+      .bind(user.id)
+      .run();
+    return {
+      error: jsonResponse({ ok: false, error: 'Session expired. Please sign in again.' }, 401, corsHeaders),
+    };
+  }
+  return { user, token };
+}
+
+// ==================== MAIN WORKER ROUTER ====================
+
+export default {
+  async fetch(request, env) {
+    const corsHeaders = buildCorsHeaders(request, env);
+
+    if (request.method === 'OPTIONS') {
+      return new Response(null, { status: 204, headers: corsHeaders });
+    }
+
+    const url = new URL(request.url);
+    const pathname = url.pathname.replace(/\/+$/, '') || '/';
+    const method = request.method.toUpperCase();
+
+    try {
+      // Serve uploaded files from R2 or D1
+      const uploadMatch = pathname.match(/^\/uploads\/(images|pdfs|videos)\/([^/]+)$/);
+      if (method === 'GET' && uploadMatch) {
+        const storageKey = `${uploadMatch[1]}/${decodeURIComponent(uploadMatch[2])}`;
+        if (env.UPLOADS) {
+          const obj = await env.UPLOADS.get(storageKey);
+          if (obj) {
+            return new Response(obj.body, {
+              headers: {
+                'Content-Type': obj.httpMetadata?.contentType || 'application/octet-stream',
+                'Cache-Control': 'public, max-age=31536000, immutable',
+                ...corsHeaders,
+              },
+            });
+          }
+        }
+        const row = await env.DB.prepare(
+          'SELECT content_type, data_base64 FROM uploaded_files WHERE storage_key = ? LIMIT 1'
+        )
+          .bind(storageKey)
+          .first();
+        if (!row) {
+          return new Response('File not found', { status: 404, headers: corsHeaders });
+        }
+        return new Response(base64ToUint8Array(row.data_base64), {
+          headers: {
+            'Content-Type': row.content_type || 'application/octet-stream',
+            'Cache-Control': 'public, max-age=31536000, immutable',
+            ...corsHeaders,
+          },
+        });
+      }
+
+      await ensureSeeded(env);
+      const db = env.DB;
+
+      // -------------------- HEALTH --------------------
+      if (method === 'GET' && (pathname === '/api/health' || pathname === '/')) {
+        const [f, u, p, i, ni, au, emailSettings] = await Promise.all([
+          db.prepare('SELECT COUNT(*) AS c FROM library_forms').first(),
+          db.prepare('SELECT COUNT(*) AS c FROM admin_users').first(),
+          db.prepare('SELECT COUNT(*) AS c FROM blog_posts').first(),
+          db.prepare('SELECT COUNT(*) AS c FROM hazdox_inquiries').first(),
+          db.prepare("SELECT COUNT(*) AS c FROM hazdox_inquiries WHERE status = 'New'").first(),
+          db.prepare("SELECT COUNT(*) AS c FROM admin_users WHERE status = 'Active'").first(),
+          getEmailSettings(env),
+        ]);
+        return jsonResponse(
+          {
+            ok: true,
+            runtime: 'cloudflare-workers-d1',
+            database: 'shipmate_db (Cloudflare D1)',
+            host: 'Cloudflare Edge',
+            tables: ['admin_users', 'library_forms', 'blog_posts', 'hazdox_inquiries', 'email_settings'],
+            formsCount: Number(f?.c || 0),
+            usersCount: Number(u?.c || 0),
+            postsCount: Number(p?.c || 0),
+            inquiriesCount: Number(i?.c || 0),
+            newInquiriesCount: Number(ni?.c || 0),
+            activeUsersCount: Number(au?.c || 0),
+            recipientEmail: emailSettings.recipient_email,
+            emailProvider: emailSettings.provider,
+          },
+          200,
+          corsHeaders
+        );
+      }
+
+      // -------------------- ADMIN AUTH --------------------
+      if (method === 'POST' && pathname === '/api/admin/login') {
+        const body = await readJsonBody(request);
+        const login = String(body.username || '').trim();
+        const password = String(body.password || '');
+        const remember = Boolean(body.remember);
+
+        const user = await db
+          .prepare('SELECT * FROM admin_users WHERE LOWER(username) = LOWER(?) OR LOWER(email) = LOWER(?) LIMIT 1')
+          .bind(login, login)
+          .first();
+
+        if (!user || !(await verifyPassword(password, user.password_hash))) {
+          return jsonResponse({ ok: false, error: 'Invalid username/email or password.' }, 401, corsHeaders);
+        }
+        if (user.status !== 'Active') {
+          return jsonResponse({ ok: false, error: 'This user account is currently Inactive.' }, 403, corsHeaders);
+        }
+
+        const token = generateAuthToken();
+        const ttlMs = remember ? TOKEN_TTL_REMEMBER_MS : TOKEN_TTL_SESSION_MS;
+        const nowIso = new Date().toISOString();
+        const expiresIso = new Date(Date.now() + ttlMs).toISOString();
+
+        await db
+          .prepare(
+            'UPDATE admin_users SET last_login_at = ?, auth_token = ?, token_expires_at = ?, updated_at = ? WHERE id = ?'
+          )
+          .bind(nowIso, token, expiresIso, nowIso, user.id)
+          .run();
+
+        const fresh = await db.prepare('SELECT * FROM admin_users WHERE id = ?').bind(user.id).first();
+        return jsonResponse(
+          {
+            ok: true,
+            token,
+            expires_at: expiresIso,
+            remember,
+            user: mapUser(fresh),
+          },
+          200,
+          corsHeaders
+        );
+      }
+
+      if (method === 'GET' && pathname === '/api/admin/me') {
+        const auth = await requireAdminAuth(request, env, corsHeaders);
+        if (auth.error) return auth.error;
+        return jsonResponse(
+          {
+            ok: true,
+            user: mapUser(auth.user),
+            expires_at: auth.user.token_expires_at || null,
+          },
+          200,
+          corsHeaders
+        );
+      }
+
+      if (method === 'POST' && pathname === '/api/admin/logout') {
+        const body = await readJsonBody(request);
+        const token = extractAuthToken(request, body);
+        if (token) {
+          await db
+            .prepare('UPDATE admin_users SET auth_token = NULL, token_expires_at = NULL WHERE auth_token = ?')
+            .bind(token)
+            .run();
+        }
+        return jsonResponse({ ok: true, message: 'Signed out and token removed.' }, 200, corsHeaders);
+      }
+
+      // Forgot Password Step 1
+      if (method === 'POST' && pathname === '/api/admin/forgot-password') {
+        const body = await readJsonBody(request);
+        const email = String(body.email || '').trim().toLowerCase();
+        if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+          return jsonResponse(
+            { ok: false, error: 'Please enter a valid email address (usernames are not accepted).' },
+            400,
+            corsHeaders
+          );
+        }
+        const user = await db.prepare('SELECT * FROM admin_users WHERE LOWER(email) = ? LIMIT 1').bind(email).first();
+        if (!user) {
+          return jsonResponse({ ok: false, error: 'No admin account found with that email address.' }, 404, corsHeaders);
+        }
+        if (user.status !== 'Active') {
+          return jsonResponse({ ok: false, error: 'This account is Inactive. Contact an administrator.' }, 403, corsHeaders);
+        }
+
+        const settings = await getEmailSettings(env);
+        const targetEmail = user.email.trim().toLowerCase();
+        const hasResend = Boolean(settings.resend_api_key);
+        if (!hasResend) {
+          return jsonResponse(
+            {
+              ok: false,
+              needs_smtp_setup: true,
+              error:
+                'Resend Email API is not configured yet. Sign in as Admin -> Settings -> Email API, select "Resend Email API (HTTPS)", and paste your free API key from resend.com.',
+            },
+            503,
+            corsHeaders
+          );
+        }
+
+        const code = generateSixDigitCode();
+        const codeHash = await hashPassword(code);
+        const expiresIso = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+        const nowIso = new Date().toISOString();
+
+        const subject = `ShipMate Admin Verification Code: ${code}`;
+        const textBody = [
+          `Hello ${user.full_name},`,
+          '',
+          'We received a request to reset your ShipMate Admin Portal password.',
+          '',
+          `Your 6-digit verification code is: ${code}`,
+          '',
+          'This code expires in 10 minutes. If you did not request a password reset, you can safely ignore this email.',
+        ].join('\n');
+        const htmlBody = `
+          <div style="font-family: Arial, sans-serif; line-height: 1.6; color: #0f172a; max-width: 520px;">
+            <h2 style="color: #0e7a3e; margin-bottom: 8px;">ShipMate Admin Password Reset</h2>
+            <p>Hello <strong>${escapeHtmlBasic(user.full_name)}</strong>,</p>
+            <p>Use the 6-digit verification code below to reset your ShipMate Admin Portal password:</p>
+            <div style="margin: 20px 0; padding: 16px 24px; background: #f1f5f9; border-radius: 10px; text-align: center; font-size: 28px; font-weight: 800; letter-spacing: 8px; color: #0b1f3a; font-family: monospace;">
+              ${code}
+            </div>
+            <p style="font-size: 13px; color: #475569;">This code expires in <strong>10 minutes</strong>.</p>
+          </div>
+        `;
+
+        const delivery = await dispatchRealEmail({ ...settings, provider: 'resend' }, {
+          to: targetEmail,
+          replyTo: targetEmail,
+          subject,
+          text: textBody,
+          html: htmlBody,
+        });
+
+        if (delivery.status !== 'Sent via Resend API') {
+          return jsonResponse(
+            { ok: false, error: `Failed to send verification code to ${targetEmail}: ${delivery.note}` },
+            502,
+            corsHeaders
+          );
+        }
+
+        await db
+          .prepare('UPDATE password_reset_codes SET used_at = ? WHERE user_id = ? AND used_at IS NULL')
+          .bind(nowIso, user.id)
+          .run();
+        await db
+          .prepare('INSERT INTO password_reset_codes (user_id, target_email, code_hash, expires_at) VALUES (?, ?, ?, ?)')
+          .bind(user.id, targetEmail, codeHash, expiresIso)
+          .run();
+
+        return jsonResponse(
+          {
+            ok: true,
+            masked_email: maskEmailAddress(targetEmail),
+            target_email: targetEmail,
+            expires_in_minutes: 10,
+            delivery_status: delivery.status,
+            delivery_note: delivery.note,
+            sent_via_api: true,
+            gmail_inbox_url: `https://mail.google.com/mail/u/0/#search/${encodeURIComponent('"ShipMate Admin Verification Code"')}`,
+          },
+          200,
+          corsHeaders
+        );
+      }
+
+      // Forgot Password Step 2
+      if (method === 'POST' && pathname === '/api/admin/verify-reset-code') {
+        const body = await readJsonBody(request);
+        const email = String(body.email || '').trim().toLowerCase();
+        const code = String(body.code || '').trim();
+        if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+          return jsonResponse({ ok: false, error: 'Please provide the valid email address used to request the code.' }, 400, corsHeaders);
+        }
+        if (!/^\d{6}$/.test(code)) {
+          return jsonResponse({ ok: false, error: 'Please enter the 6-digit verification code.' }, 400, corsHeaders);
+        }
+        const user = await db.prepare('SELECT * FROM admin_users WHERE LOWER(email) = ? LIMIT 1').bind(email).first();
+        if (!user) {
+          return jsonResponse({ ok: false, error: 'No admin account found with that email address.' }, 404, corsHeaders);
+        }
+        const record = await db
+          .prepare(
+            'SELECT * FROM password_reset_codes WHERE user_id = ? AND LOWER(target_email) = ? AND used_at IS NULL ORDER BY id DESC LIMIT 1'
+          )
+          .bind(user.id, email)
+          .first();
+
+        if (!record) {
+          return jsonResponse({ ok: false, error: 'No active verification code found for this email. Please request a new code.' }, 400, corsHeaders);
+        }
+        if (new Date(record.expires_at).getTime() < Date.now()) {
+          return jsonResponse({ ok: false, error: 'Verification code has expired. Please request a new code.' }, 400, corsHeaders);
+        }
+        if (Number(record.attempts) >= 5) {
+          return jsonResponse({ ok: false, error: 'Too many invalid attempts. Please request a new code.' }, 429, corsHeaders);
+        }
+
+        const valid = await verifyPassword(code, record.code_hash);
+        if (!valid) {
+          const nextAttempts = Number(record.attempts) + 1;
+          await db.prepare('UPDATE password_reset_codes SET attempts = ? WHERE id = ?').bind(nextAttempts, record.id).run();
+          const left = Math.max(0, 5 - nextAttempts);
+          return jsonResponse(
+            {
+              ok: false,
+              error: left > 0 ? `Invalid verification code (${left} attempt${left === 1 ? '' : 's'} left).` : 'Too many invalid attempts. Request a new code.',
+            },
+            400,
+            corsHeaders
+          );
+        }
+
+        return jsonResponse(
+          {
+            ok: true,
+            verified: true,
+            email: user.email,
+            masked_email: maskEmailAddress(record.target_email),
+          },
+          200,
+          corsHeaders
+        );
+      }
+
+      // Forgot Password Step 3
+      if (method === 'POST' && pathname === '/api/admin/reset-password') {
+        const body = await readJsonBody(request);
+        const email = String(body.email || '').trim().toLowerCase();
+        const code = String(body.code || '').trim();
+        const newPassword = String(body.newPassword || body.password || '');
+        if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !/^\d{6}$/.test(code)) {
+          return jsonResponse({ ok: false, error: 'Valid email address and 6-digit verification code are required.' }, 400, corsHeaders);
+        }
+        if (newPassword.length < 6) {
+          return jsonResponse({ ok: false, error: 'New password must be at least 6 characters long.' }, 400, corsHeaders);
+        }
+
+        const user = await db.prepare('SELECT * FROM admin_users WHERE LOWER(email) = ? LIMIT 1').bind(email).first();
+        if (!user) {
+          return jsonResponse({ ok: false, error: 'No admin account found with that email address.' }, 404, corsHeaders);
+        }
+        const record = await db
+          .prepare(
+            'SELECT * FROM password_reset_codes WHERE user_id = ? AND LOWER(target_email) = ? AND used_at IS NULL ORDER BY id DESC LIMIT 1'
+          )
+          .bind(user.id, email)
+          .first();
+
+        if (!record || new Date(record.expires_at).getTime() < Date.now() || Number(record.attempts) >= 5) {
+          return jsonResponse({ ok: false, error: 'Verification code is invalid or expired. Please request a new code.' }, 400, corsHeaders);
+        }
+        if (!(await verifyPassword(code, record.code_hash))) {
+          await db.prepare('UPDATE password_reset_codes SET attempts = attempts + 1 WHERE id = ?').bind(record.id).run();
+          return jsonResponse({ ok: false, error: 'Invalid verification code.' }, 400, corsHeaders);
+        }
+
+        const nowIso = new Date().toISOString();
+        const newHash = await hashPassword(newPassword);
+        await db
+          .prepare('UPDATE admin_users SET password_hash = ?, auth_token = NULL, token_expires_at = NULL, updated_at = ? WHERE id = ?')
+          .bind(newHash, nowIso, user.id)
+          .run();
+        await db.prepare('UPDATE password_reset_codes SET used_at = ? WHERE id = ?').bind(nowIso, record.id).run();
+
+        return jsonResponse(
+          {
+            ok: true,
+            email: user.email,
+            message: 'Password updated successfully! You can now sign in with your new password.',
+          },
+          200,
+          corsHeaders
+        );
+      }
+
+      // -------------------- USERS CRUD --------------------
+      if (pathname === '/api/users') {
+        const auth = await requireAdminAuth(request, env, corsHeaders);
+        if (auth.error) return auth.error;
+
+        if (method === 'GET') {
+          const role = url.searchParams.get('role');
+          const search = url.searchParams.get('search');
+          const clauses = [];
+          const params = [];
+          if (role && role !== 'all' && VALID_ROLES.has(role)) {
+            clauses.push('role = ?');
+            params.push(role);
+          }
+          if (search && search.trim()) {
+            clauses.push('(full_name LIKE ? OR username LIKE ? OR email LIKE ?)');
+            const like = `%${search.trim()}%`;
+            params.push(like, like, like);
+          }
+          const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
+          const { results } = await db.prepare(`SELECT * FROM admin_users ${where} ORDER BY id ASC`).bind(...params).all();
+          return jsonResponse({ ok: true, users: results.map(mapUser) }, 200, corsHeaders);
+        }
+
+        if (method === 'POST') {
+          const body = await readJsonBody(request);
+          const fullName = String(body.full_name || '').trim();
+          const username = String(body.username || '').trim().toLowerCase();
+          const email = String(body.email || '').trim().toLowerCase();
+          const password = String(body.password || '');
+          const role = VALID_ROLES.has(body.role) ? body.role : 'Editor';
+          const status = VALID_STATUSES.has(body.status) ? body.status : 'Active';
+
+          if (!fullName || !username || !email || password.length < 4) {
+            return jsonResponse(
+              { ok: false, error: 'Full name, username, email, and a password (min 4 chars) are required.' },
+              400,
+              corsHeaders
+            );
+          }
+
+          try {
+            const hash = await hashPassword(password);
+            const res = await db
+              .prepare('INSERT INTO admin_users (full_name, username, email, password_hash, role, status) VALUES (?, ?, ?, ?, ?, ?)')
+              .bind(fullName, username, email, hash, role, status)
+              .run();
+            const created = await db.prepare('SELECT * FROM admin_users WHERE id = ?').bind(res.meta.last_row_id).first();
+            return jsonResponse({ ok: true, user: mapUser(created) }, 201, corsHeaders);
+          } catch (err) {
+            if (/UNIQUE constraint failed/i.test(err.message)) {
+              return jsonResponse({ ok: false, error: 'Username or email already exists.' }, 409, corsHeaders);
+            }
+            throw err;
+          }
+        }
+      }
+
+      const userIdMatch = pathname.match(/^\/api\/users\/(\d+)$/);
+      if (userIdMatch) {
+        const auth = await requireAdminAuth(request, env, corsHeaders);
+        if (auth.error) return auth.error;
+        const id = Number(userIdMatch[1]);
+
+        if (method === 'PUT') {
+          const existing = await db.prepare('SELECT * FROM admin_users WHERE id = ?').bind(id).first();
+          if (!existing) return jsonResponse({ ok: false, error: 'User not found.' }, 404, corsHeaders);
+
+          const body = await readJsonBody(request);
+          const fullName = String(body.full_name ?? existing.full_name).trim();
+          const username = String(body.username ?? existing.username).trim().toLowerCase();
+          const email = String(body.email ?? existing.email).trim().toLowerCase();
+          const role = VALID_ROLES.has(body.role) ? body.role : existing.role;
+          const status = VALID_STATUSES.has(body.status) ? body.status : existing.status;
+          const newPass = String(body.password || '');
+          const passwordHash = newPass.length >= 4 ? await hashPassword(newPass) : existing.password_hash;
+          const nowIso = new Date().toISOString();
+
+          try {
+            if (status === 'Inactive') {
+              await db
+                .prepare(
+                  'UPDATE admin_users SET full_name = ?, username = ?, email = ?, password_hash = ?, role = ?, status = ?, auth_token = NULL, token_expires_at = NULL, updated_at = ? WHERE id = ?'
+                )
+                .bind(fullName, username, email, passwordHash, role, status, nowIso, id)
+                .run();
+            } else {
+              await db
+                .prepare(
+                  'UPDATE admin_users SET full_name = ?, username = ?, email = ?, password_hash = ?, role = ?, status = ?, updated_at = ? WHERE id = ?'
+                )
+                .bind(fullName, username, email, passwordHash, role, status, nowIso, id)
+                .run();
+            }
+            const updated = await db.prepare('SELECT * FROM admin_users WHERE id = ?').bind(id).first();
+            return jsonResponse({ ok: true, user: mapUser(updated) }, 200, corsHeaders);
+          } catch (err) {
+            if (/UNIQUE constraint failed/i.test(err.message)) {
+              return jsonResponse({ ok: false, error: 'Username or email already exists.' }, 409, corsHeaders);
+            }
+            throw err;
+          }
+        }
+
+        if (method === 'DELETE') {
+          const countRow = await db.prepare('SELECT COUNT(*) AS total FROM admin_users').first();
+          if (Number(countRow?.total || 0) <= 1) {
+            return jsonResponse({ ok: false, error: 'Cannot delete the last remaining user.' }, 400, corsHeaders);
+          }
+          const res = await db.prepare('DELETE FROM admin_users WHERE id = ?').bind(id).run();
+          if (!res.meta.changes) return jsonResponse({ ok: false, error: 'User not found.' }, 404, corsHeaders);
+          return jsonResponse({ ok: true, deletedId: id }, 200, corsHeaders);
+        }
+      }
+
+      // -------------------- LIBRARY FORMS CRUD --------------------
+      if (pathname === '/api/library/forms') {
+        if (method === 'GET') {
+          const category = url.searchParams.get('category');
+          const search = url.searchParams.get('search');
+          const clauses = [];
+          const params = [];
+          if (category && category !== 'all' && VALID_CATEGORIES.has(category)) {
+            clauses.push('category = ?');
+            params.push(category);
+          }
+          if (search && search.trim()) {
+            clauses.push('(title LIKE ? OR meta LIKE ?)');
+            const like = `%${search.trim()}%`;
+            params.push(like, like);
+          }
+          const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
+          const { results } = await db
+            .prepare(`SELECT * FROM library_forms ${where} ORDER BY sort_order ASC, id ASC`)
+            .bind(...params)
+            .all();
+          return jsonResponse({ ok: true, forms: results.map(mapForm) }, 200, corsHeaders);
+        }
+
+        if (method === 'POST') {
+          const auth = await requireAdminAuth(request, env, corsHeaders);
+          if (auth.error) return auth.error;
+
+          const ct = request.headers.get('content-type') || '';
+          let title = '';
+          let category = 'ground';
+          let meta = '';
+          let sortOrder = 0;
+          let imageUrl = '';
+          let pdfUrl = '';
+
+          if (ct.includes('multipart/form-data')) {
+            const fd = await request.formData();
+            title = String(fd.get('title') || '').trim();
+            category = String(fd.get('category') || 'ground').trim();
+            meta = String(fd.get('meta') || '').trim();
+            sortOrder = Number.isFinite(Number(fd.get('sort_order'))) ? Number(fd.get('sort_order')) : 0;
+            const imgFile = fd.get('imageFile');
+            const pdfFile = fd.get('pdfFile');
+            imageUrl =
+              imgFile && typeof imgFile === 'object' && imgFile.size > 0
+                ? (await storeUploadedFile(env, request, imgFile, 'images', '.jpg')).url
+                : String(fd.get('image_url') || '').trim();
+            pdfUrl =
+              pdfFile && typeof pdfFile === 'object' && pdfFile.size > 0
+                ? (await storeUploadedFile(env, request, pdfFile, 'pdfs', '.pdf')).url
+                : String(fd.get('pdf_url') || '').trim();
+          } else {
+            const body = await readJsonBody(request);
+            title = String(body.title || '').trim();
+            category = String(body.category || 'ground').trim();
+            meta = String(body.meta || '').trim();
+            sortOrder = Number.isFinite(Number(body.sort_order)) ? Number(body.sort_order) : 0;
+            imageUrl = String(body.image_url || '').trim();
+            pdfUrl = String(body.pdf_url || '').trim();
+          }
+
+          if (!title || !meta) {
+            return jsonResponse({ ok: false, error: 'Title and regulatory subtitle (meta) are required.' }, 400, corsHeaders);
+          }
+          if (!VALID_CATEGORIES.has(category)) {
+            return jsonResponse({ ok: false, error: 'Invalid form category.' }, 400, corsHeaders);
+          }
+          if (!imageUrl || !pdfUrl) {
+            return jsonResponse({ ok: false, error: 'Both preview image (file or URL) and PDF (file or URL) are required.' }, 400, corsHeaders);
+          }
+
+          const res = await db
+            .prepare('INSERT INTO library_forms (title, category, meta, image_url, pdf_url, sort_order) VALUES (?, ?, ?, ?, ?, ?)')
+            .bind(title, category, meta, imageUrl, pdfUrl, sortOrder)
+            .run();
+          const created = await db.prepare('SELECT * FROM library_forms WHERE id = ?').bind(res.meta.last_row_id).first();
+          return jsonResponse({ ok: true, form: mapForm(created) }, 201, corsHeaders);
+        }
+      }
+
+      if (method === 'POST' && pathname === '/api/library/forms/seed') {
+        const auth = await requireAdminAuth(request, env, corsHeaders);
+        if (auth.error) return auth.error;
+        const { results: existing } = await db.prepare('SELECT title FROM library_forms').all();
+        const existingSet = new Set(existing.map((r) => String(r.title || '').toLowerCase()));
+        const toInsert = SEED_FORMS.filter((f) => !existingSet.has(f[0].toLowerCase()));
+        if (toInsert.length > 0) {
+          await db.batch(
+            toInsert.map((f) =>
+              db
+                .prepare('INSERT INTO library_forms (title, category, meta, image_url, pdf_url, sort_order) VALUES (?, ?, ?, ?, ?, ?)')
+                .bind(...f)
+            )
+          );
+        }
+        const { results: rows } = await db.prepare('SELECT * FROM library_forms ORDER BY sort_order ASC, id ASC').all();
+        return jsonResponse({ ok: true, inserted: toInsert.length, forms: rows.map(mapForm) }, 200, corsHeaders);
+      }
+
+      const formIdMatch = pathname.match(/^\/api\/library\/forms\/(\d+)$/);
+      if (formIdMatch) {
+        const auth = await requireAdminAuth(request, env, corsHeaders);
+        if (auth.error) return auth.error;
+        const id = Number(formIdMatch[1]);
+
+        if (method === 'PUT') {
+          const existing = await db.prepare('SELECT * FROM library_forms WHERE id = ?').bind(id).first();
+          if (!existing) return jsonResponse({ ok: false, error: 'Form not found.' }, 404, corsHeaders);
+
+          const ct = request.headers.get('content-type') || '';
+          let title = existing.title;
+          let category = existing.category;
+          let meta = existing.meta;
+          let sortOrder = existing.sort_order;
+          let imageUrl = existing.image_url;
+          let pdfUrl = existing.pdf_url;
+
+          if (ct.includes('multipart/form-data')) {
+            const fd = await request.formData();
+            title = String(fd.get('title') ?? existing.title).trim();
+            category = String(fd.get('category') ?? existing.category).trim();
+            meta = String(fd.get('meta') ?? existing.meta).trim();
+            const rawOrder = fd.get('sort_order');
+            if (rawOrder !== null && rawOrder !== '') sortOrder = Number(rawOrder);
+            const imgFile = fd.get('imageFile');
+            const pdfFile = fd.get('pdfFile');
+            imageUrl =
+              imgFile && typeof imgFile === 'object' && imgFile.size > 0
+                ? (await storeUploadedFile(env, request, imgFile, 'images', '.jpg')).url
+                : String(fd.get('image_url') || existing.image_url).trim();
+            pdfUrl =
+              pdfFile && typeof pdfFile === 'object' && pdfFile.size > 0
+                ? (await storeUploadedFile(env, request, pdfFile, 'pdfs', '.pdf')).url
+                : String(fd.get('pdf_url') || existing.pdf_url).trim();
+          } else {
+            const body = await readJsonBody(request);
+            title = String(body.title ?? existing.title).trim();
+            category = String(body.category ?? existing.category).trim();
+            meta = String(body.meta ?? existing.meta).trim();
+            if (body.sort_order !== undefined && body.sort_order !== '') sortOrder = Number(body.sort_order);
+            imageUrl = String(body.image_url || existing.image_url).trim();
+            pdfUrl = String(body.pdf_url || existing.pdf_url).trim();
+          }
+
+          if (!title || !meta || !VALID_CATEGORIES.has(category)) {
+            return jsonResponse({ ok: false, error: 'Valid title, category, and subtitle are required.' }, 400, corsHeaders);
+          }
+
+          await db
+            .prepare(
+              'UPDATE library_forms SET title = ?, category = ?, meta = ?, image_url = ?, pdf_url = ?, sort_order = ?, updated_at = ? WHERE id = ?'
+            )
+            .bind(title, category, meta, imageUrl, pdfUrl, sortOrder, new Date().toISOString(), id)
+            .run();
+          const updated = await db.prepare('SELECT * FROM library_forms WHERE id = ?').bind(id).first();
+          return jsonResponse({ ok: true, form: mapForm(updated) }, 200, corsHeaders);
+        }
+
+        if (method === 'DELETE') {
+          const res = await db.prepare('DELETE FROM library_forms WHERE id = ?').bind(id).run();
+          if (!res.meta.changes) return jsonResponse({ ok: false, error: 'Form not found.' }, 404, corsHeaders);
+          return jsonResponse({ ok: true, deletedId: id }, 200, corsHeaders);
+        }
+      }
+
+      // -------------------- INLINE UPLOADS --------------------
+      if (method === 'POST' && pathname === '/api/uploads/image') {
+        const auth = await requireAdminAuth(request, env, corsHeaders);
+        if (auth.error) return auth.error;
+        const fd = await request.formData();
+        const file = fd.get('imageFile');
+        if (!file || typeof file !== 'object' || file.size === 0) {
+          return jsonResponse({ ok: false, error: 'No image file provided.' }, 400, corsHeaders);
+        }
+        const saved = await storeUploadedFile(env, request, file, 'images', '.jpg');
+        return jsonResponse({ ok: true, url: saved.url, filename: saved.filename }, 201, corsHeaders);
+      }
+
+      if (method === 'POST' && pathname === '/api/uploads/video') {
+        const auth = await requireAdminAuth(request, env, corsHeaders);
+        if (auth.error) return auth.error;
+        const fd = await request.formData();
+        const file = fd.get('videoFile');
+        if (!file || typeof file !== 'object' || file.size === 0) {
+          return jsonResponse({ ok: false, error: 'No video file provided.' }, 400, corsHeaders);
+        }
+        const saved = await storeUploadedFile(env, request, file, 'videos', '.mp4');
+        return jsonResponse(
+          { ok: true, url: saved.url, filename: saved.filename, mimeType: saved.contentType },
+          201,
+          corsHeaders
+        );
+      }
+
+      // -------------------- BLOG POSTS CRUD --------------------
+      if (pathname === '/api/blog/posts') {
+        if (method === 'GET') {
+          const category = url.searchParams.get('category');
+          const search = url.searchParams.get('search');
+          const clauses = [];
+          const params = [];
+          if (category && category !== 'all' && VALID_BLOG_CATEGORIES[category]) {
+            clauses.push('category = ?');
+            params.push(category);
+          }
+          if (search && search.trim()) {
+            clauses.push('(title LIKE ? OR excerpt LIKE ? OR author LIKE ?)');
+            const like = `%${search.trim()}%`;
+            params.push(like, like, like);
+          }
+          const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
+          const { results } = await db
+            .prepare(`SELECT * FROM blog_posts ${where} ORDER BY id ASC`)
+            .bind(...params)
+            .all();
+          return jsonResponse({ ok: true, posts: results.map(mapBlogPost) }, 200, corsHeaders);
+        }
+
+        if (method === 'POST') {
+          const auth = await requireAdminAuth(request, env, corsHeaders);
+          if (auth.error) return auth.error;
+
+          const ct = request.headers.get('content-type') || '';
+          const getField = ct.includes('multipart/form-data') ? await request.formData() : await readJsonBody(request);
+          const readVal = (k) => (getField instanceof FormData ? getField.get(k) : getField[k]);
+
+          const title = String(readVal('title') || '').trim();
+          const author = String(readVal('author') || 'Steve Hunt').trim();
+          const publishedDate = String(
+            readVal('published_date') ||
+              new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
+          ).trim();
+          const rawCat = String(readVal('category') || '');
+          const category = VALID_BLOG_CATEGORIES[rawCat] ? rawCat : 'regulations';
+          const categoryLabel = VALID_BLOG_CATEGORIES[category];
+          const readTime = String(readVal('read_time') || '4 min read').trim();
+          const excerpt = sanitizeHtml(String(readVal('excerpt') || '').trim());
+          const sourceUrl = String(readVal('source_url') || '').trim();
+          const contentText = String(readVal('content_text') || excerpt).trim();
+          const imgContain = readVal('img_contain') === 'true' || readVal('img_contain') === '1' || readVal('img_contain') === true ? 1 : 0;
+
+          const imgFile = getField instanceof FormData ? getField.get('imageFile') : null;
+          const imageUrl =
+            imgFile && typeof imgFile === 'object' && imgFile.size > 0
+              ? (await storeUploadedFile(env, request, imgFile, 'images', '.jpg')).url
+              : String(readVal('image_url') || '').trim();
+
+          if (!title || !excerpt || !imageUrl) {
+            return jsonResponse(
+              { ok: false, error: 'Title, excerpt, and featured image (URL or upload) are required.' },
+              400,
+              corsHeaders
+            );
+          }
+
+          const baseSlug = slugify(title);
+          const existingSlug = await db.prepare('SELECT id FROM blog_posts WHERE slug = ?').bind(baseSlug).first();
+          const slug = existingSlug ? `${baseSlug}-${Date.now().toString().slice(-4)}` : baseSlug;
+          const blocks = textToBlocks(contentText);
+
+          const res = await db
+            .prepare(
+              `INSERT INTO blog_posts
+               (slug, title, published_date, author, category, category_label, read_time, image_url, image_alt, img_contain, source_url, excerpt, blocks_json, links_json)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+            )
+            .bind(
+              slug,
+              title,
+              publishedDate,
+              author,
+              category,
+              categoryLabel,
+              readTime,
+              imageUrl,
+              title,
+              imgContain,
+              sourceUrl,
+              excerpt,
+              JSON.stringify(blocks),
+              '[]'
+            )
+            .run();
+          const created = await db.prepare('SELECT * FROM blog_posts WHERE id = ?').bind(res.meta.last_row_id).first();
+          return jsonResponse({ ok: true, post: mapBlogPost(created) }, 201, corsHeaders);
+        }
+      }
+
+      if (method === 'POST' && pathname === '/api/blog/posts/seed') {
+        const auth = await requireAdminAuth(request, env, corsHeaders);
+        if (auth.error) return auth.error;
+        const { results: existing } = await db.prepare('SELECT slug FROM blog_posts').all();
+        const slugSet = new Set(existing.map((r) => r.slug));
+        const missing = REAL_BLOG_POSTS.filter((p) => !slugSet.has(p.id));
+        if (missing.length > 0) {
+          await db.batch(
+            missing.map((p) => {
+              const cat = VALID_BLOG_CATEGORIES[p.category] ? p.category : 'regulations';
+              return db
+                .prepare(
+                  `INSERT OR IGNORE INTO blog_posts
+                   (slug, title, published_date, author, category, category_label, read_time, image_url, image_alt, img_contain, source_url, excerpt, blocks_json, links_json)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+                )
+                .bind(
+                  p.id,
+                  p.title,
+                  p.date,
+                  p.author,
+                  cat,
+                  p.categoryLabel || VALID_BLOG_CATEGORIES[cat] || 'Regulations',
+                  p.readTime || '4 min read',
+                  p.img,
+                  p.imgAlt || p.title,
+                  p.imgContain ? 1 : 0,
+                  p.sourceUrl || '',
+                  p.excerpt,
+                  JSON.stringify(p.blocks || []),
+                  JSON.stringify(p.links || [])
+                );
+            })
+          );
+        }
+        const { results: allRows } = await db.prepare('SELECT * FROM blog_posts ORDER BY id ASC').all();
+        return jsonResponse({ ok: true, inserted: missing.length, posts: allRows.map(mapBlogPost) }, 200, corsHeaders);
+      }
+
+      const postIdMatch = pathname.match(/^\/api\/blog\/posts\/(\d+)$/);
+      if (postIdMatch) {
+        const auth = await requireAdminAuth(request, env, corsHeaders);
+        if (auth.error) return auth.error;
+        const id = Number(postIdMatch[1]);
+
+        if (method === 'PUT') {
+          const existing = await db.prepare('SELECT * FROM blog_posts WHERE id = ?').bind(id).first();
+          if (!existing) return jsonResponse({ ok: false, error: 'Blog post not found.' }, 404, corsHeaders);
+
+          const ct = request.headers.get('content-type') || '';
+          const getField = ct.includes('multipart/form-data') ? await request.formData() : await readJsonBody(request);
+          const readVal = (k) => (getField instanceof FormData ? getField.get(k) : getField[k]);
+
+          const title = String(readVal('title') ?? existing.title).trim();
+          const author = String(readVal('author') ?? existing.author).trim();
+          const publishedDate = String(readVal('published_date') ?? existing.published_date).trim();
+          const rawCat = String(readVal('category') || '');
+          const category = VALID_BLOG_CATEGORIES[rawCat] ? rawCat : existing.category;
+          const categoryLabel = VALID_BLOG_CATEGORIES[category];
+          const readTime = String(readVal('read_time') ?? existing.read_time).trim();
+          const excerpt = sanitizeHtml(String(readVal('excerpt') ?? existing.excerpt).trim());
+          const sourceUrl = String(readVal('source_url') ?? existing.source_url ?? '').trim();
+          const rawContain = readVal('img_contain');
+          const imgContain =
+            rawContain !== null && rawContain !== undefined
+              ? rawContain === 'true' || rawContain === '1' || rawContain === true
+                ? 1
+                : 0
+              : existing.img_contain;
+
+          const imgFile = getField instanceof FormData ? getField.get('imageFile') : null;
+          const imageUrl =
+            imgFile && typeof imgFile === 'object' && imgFile.size > 0
+              ? (await storeUploadedFile(env, request, imgFile, 'images', '.jpg')).url
+              : String(readVal('image_url') || existing.image_url).trim();
+
+          let blocksJson = existing.blocks_json;
+          const rawContent = readVal('content_text');
+          if (rawContent !== null && rawContent !== undefined) {
+            const existingHtml = blocksToHtml(JSON.parse(existing.blocks_json || '[]'));
+            if (String(rawContent).trim() !== existingHtml.trim()) {
+              blocksJson = JSON.stringify(textToBlocks(rawContent));
+            }
+          }
+
+          await db
+            .prepare(
+              `UPDATE blog_posts
+               SET title = ?, published_date = ?, author = ?, category = ?, category_label = ?, read_time = ?,
+                   image_url = ?, image_alt = ?, img_contain = ?, source_url = ?, excerpt = ?, blocks_json = ?, updated_at = ?
+               WHERE id = ?`
+            )
+            .bind(
+              title,
+              publishedDate,
+              author,
+              category,
+              categoryLabel,
+              readTime,
+              imageUrl,
+              title,
+              imgContain,
+              sourceUrl,
+              excerpt,
+              blocksJson,
+              new Date().toISOString(),
+              id
+            )
+            .run();
+          const updated = await db.prepare('SELECT * FROM blog_posts WHERE id = ?').bind(id).first();
+          return jsonResponse({ ok: true, post: mapBlogPost(updated) }, 200, corsHeaders);
+        }
+
+        if (method === 'DELETE') {
+          const res = await db.prepare('DELETE FROM blog_posts WHERE id = ?').bind(id).run();
+          if (!res.meta.changes) return jsonResponse({ ok: false, error: 'Blog post not found.' }, 404, corsHeaders);
+          return jsonResponse({ ok: true, deletedId: id }, 200, corsHeaders);
+        }
+      }
+
+      // -------------------- EMAIL SETTINGS --------------------
+      if (method === 'GET' && pathname === '/api/settings/email/public') {
+        const settings = await getEmailSettings(env);
+        return jsonResponse(
+          {
+            ok: true,
+            recipient_email: settings.recipient_email,
+            provider: settings.provider,
+            auto_redirect: settings.auto_redirect,
+          },
+          200,
+          corsHeaders
+        );
+      }
+
+      if (pathname === '/api/settings/email') {
+        const auth = await requireAdminAuth(request, env, corsHeaders);
+        if (auth.error) return auth.error;
+
+        if (method === 'GET') {
+          const settings = await getEmailSettings(env);
+          return jsonResponse({ ok: true, settings }, 200, corsHeaders);
+        }
+
+        if (method === 'PUT') {
+          const body = await readJsonBody(request);
+          const existing = await getEmailSettings(env);
+          const recipientEmail = String(body.recipient_email ?? existing.recipient_email).trim();
+          const provider = VALID_EMAIL_PROVIDERS.has(body.provider) ? body.provider : existing.provider;
+          const smtpHost = String(body.smtp_host ?? existing.smtp_host).trim();
+          const smtpPort = Number.isFinite(Number(body.smtp_port)) ? Number(body.smtp_port) : existing.smtp_port;
+          const smtpSecure = body.smtp_secure !== undefined ? (body.smtp_secure ? 1 : 0) : existing.smtp_secure ? 1 : 0;
+          const smtpUser = String(body.smtp_user ?? existing.smtp_user).trim();
+          const smtpPass =
+            body.smtp_pass !== undefined && String(body.smtp_pass).trim() !== ''
+              ? String(body.smtp_pass)
+              : existing.smtp_pass;
+          const fromEmail = String(body.from_email ?? existing.from_email).trim();
+          const resendApiKey =
+            body.resend_api_key !== undefined && String(body.resend_api_key).trim() !== ''
+              ? String(body.resend_api_key).trim()
+              : existing.resend_api_key;
+          const autoRedirect =
+            body.auto_redirect !== undefined ? (body.auto_redirect ? 1 : 0) : existing.auto_redirect ? 1 : 0;
+
+          if (!recipientEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipientEmail)) {
+            return jsonResponse({ ok: false, error: 'Please enter a valid recipient email address.' }, 400, corsHeaders);
+          }
+
+          await db
+            .prepare(
+              `UPDATE email_settings
+               SET recipient_email = ?, provider = ?, smtp_host = ?, smtp_port = ?, smtp_secure = ?,
+                   smtp_user = ?, smtp_pass = ?, from_email = ?, resend_api_key = ?, auto_redirect = ?, updated_at = ?
+               WHERE id = 1`
+            )
+            .bind(
+              recipientEmail,
+              provider,
+              smtpHost,
+              smtpPort,
+              smtpSecure,
+              smtpUser,
+              smtpPass,
+              fromEmail,
+              resendApiKey,
+              autoRedirect,
+              new Date().toISOString()
+            )
+            .run();
+          const updated = await getEmailSettings(env);
+          return jsonResponse({ ok: true, settings: updated }, 200, corsHeaders);
+        }
+      }
+
+      if (method === 'POST' && pathname === '/api/settings/email/test') {
+        const auth = await requireAdminAuth(request, env, corsHeaders);
+        if (auth.error) return auth.error;
+        const body = await readJsonBody(request);
+        const settings = await getEmailSettings(env);
+        const to = String(body.to || settings.recipient_email || '').trim();
+        if (!to || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
+          return jsonResponse({ ok: false, error: 'Please save a valid Destination Recipient Email first.' }, 400, corsHeaders);
+        }
+        if (!settings.resend_api_key) {
+          return jsonResponse(
+            {
+              ok: false,
+              error:
+                'Cloudflare Workers delivers live emails via Resend HTTPS API. Select "Resend Email API (HTTPS)", paste your API key from resend.com, click Save, and test again.',
+            },
+            400,
+            corsHeaders
+          );
+        }
+        const delivery = await dispatchRealEmail({ ...settings, provider: 'resend' }, {
+          to,
+          replyTo: to,
+          subject: 'ShipMate Admin — Cloudflare Email Test Successful',
+          text: `Hello,\n\nYour ShipMate Admin Cloudflare Workers + Resend email API is connected and delivering to ${to}.\n`,
+          html: `<div style="font-family: Arial, sans-serif; color: #0f172a;"><h2 style="color:#0e7a3e;">Cloudflare Email API Connected!</h2><p>Your ShipMate Admin email API is live and delivering directly to <strong>${escapeHtmlBasic(to)}</strong>.</p></div>`,
+        });
+        if (delivery.status === 'Sent via Resend API') {
+          return jsonResponse({ ok: true, deliveryStatus: delivery.status, message: `Test email sent to ${to}!` }, 200, corsHeaders);
+        }
+        return jsonResponse({ ok: false, error: delivery.note || 'Email delivery failed.' }, 502, corsHeaders);
+      }
+
+      // -------------------- INQUIRIES (HAZDOX, KITS, CONTACT) --------------------
+      if (method === 'POST' && (pathname === '/api/inquiries/hazdox' || pathname === '/api/inquiries/kits' || pathname === '/api/inquiries/contact')) {
+        const body = await readJsonBody(request);
+        const inquiryType =
+          pathname.endsWith('/kits') ? 'kit' : pathname.endsWith('/contact') ? 'contact' : 'hazdox';
+
+        const fullName = String(body.full_name || body.name || '').trim();
+        const senderEmail = String(body.sender_email || body.email || '').trim().toLowerCase();
+        const modes =
+          inquiryType === 'hazdox'
+            ? Array.isArray(body.transport_modes)
+              ? body.transport_modes.map((m) => String(m).trim()).filter(Boolean)
+              : Array.isArray(body.modes)
+                ? body.modes.map((m) => String(m).trim()).filter(Boolean)
+                : []
+            : [];
+        const productTier =
+          inquiryType === 'kit'
+            ? String(body.system || body.product_tier || 'Passenger Safety (Airbags / Pretensioners)').trim().slice(0, 160)
+            : inquiryType === 'contact'
+              ? String(body.topic || body.product_tier || 'General Inquiry').trim().slice(0, 160)
+              : String(body.product_tier || body.products || '1-10').trim().slice(0, 40);
+        const message = String(body.notes || body.message || '').trim();
+
+        if (inquiryType === 'contact') {
+          if (!fullName || !senderEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(senderEmail) || !message) {
+            return jsonResponse({ ok: false, error: 'Name, valid Email, and Message are required.' }, 400, corsHeaders);
+          }
+        } else if (!fullName || !senderEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(senderEmail)) {
+          return jsonResponse(
+            {
+              ok: false,
+              error:
+                inquiryType === 'kit'
+                  ? 'Contact Name and a valid Email are required.'
+                  : 'Full Name and a valid Work Email are required.',
+            },
+            400,
+            corsHeaders
+          );
+        }
+
+        const settings = await getEmailSettings(env);
+        const recipient = settings.recipient_email || env.HAZDOX_RECIPIENT_EMAIL || 'steve@shipmate.com';
+        const preLinks = buildInquiryEmailData({
+          inquiryType,
+          recipient,
+          fullName,
+          senderEmail,
+          modes,
+          productTier,
+          message,
+        });
+
+        const insertRes = await db
+          .prepare(
+            `INSERT INTO hazdox_inquiries
+             (inquiry_type, full_name, sender_email, recipient_email, subject, transport_modes_json, product_tier, message, email_delivery_status, email_delivery_note, status)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'New')`
+          )
+          .bind(
+            inquiryType,
+            fullName,
+            senderEmail,
+            recipient,
+            preLinks.subject,
+            JSON.stringify(modes),
+            productTier,
+            message,
+            'Email Redirect Ready',
+            `Prepared real email redirect to ${recipient}`
+          )
+          .run();
+
+        const inquiryId = insertRes.meta.last_row_id;
+        const emailData = buildInquiryEmailData({
+          inquiryType,
+          recipient,
+          fullName,
+          senderEmail,
+          modes,
+          productTier,
+          message,
+          inquiryId,
+        });
+
+        const headingColor = inquiryType === 'kit' ? '#0b1f3a' : inquiryType === 'contact' ? '#a61b29' : '#0e7a3e';
+        const headingTitle =
+          inquiryType === 'kit'
+            ? `New Kit Order &amp; Quote Request #${inquiryId}`
+            : inquiryType === 'contact'
+              ? `New Contact Message #${inquiryId}`
+              : `New HazDox™ Inquiry #${inquiryId}`;
+
+        const htmlBody = `
+          <div style="font-family: Arial, sans-serif; line-height: 1.6; color: #0f172a;">
+            <h2 style="color: ${headingColor};">${headingTitle}</h2>
+            <p><strong>Name:</strong> ${escapeHtmlBasic(fullName)}</p>
+            <p><strong>Email:</strong> <a href="mailto:${escapeHtmlAttr(senderEmail)}">${escapeHtmlBasic(senderEmail)}</a></p>
+            ${modes.length ? `<p><strong>Transport Modes:</strong> ${escapeHtmlBasic(modes.join(', '))}</p>` : ''}
+            <p><strong>Category / Tier:</strong> ${escapeHtmlBasic(productTier)}</p>
+            <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 16px 0;" />
+            <p style="white-space: pre-wrap;">${escapeHtmlBasic(message || '(No additional message provided)')}</p>
+          </div>
+        `;
+
+        const delivery = await dispatchRealEmail(settings, {
+          to: recipient,
+          replyTo: senderEmail,
+          subject: emailData.subject,
+          text: emailData.body,
+          html: htmlBody,
+        });
+
+        await db
+          .prepare('UPDATE hazdox_inquiries SET subject = ?, email_delivery_status = ?, email_delivery_note = ?, updated_at = ? WHERE id = ?')
+          .bind(emailData.subject, delivery.status, delivery.note, new Date().toISOString(), inquiryId)
+          .run();
+
+        const created = await db.prepare('SELECT * FROM hazdox_inquiries WHERE id = ?').bind(inquiryId).first();
+        return jsonResponse(
+          {
+            ok: true,
+            inquiry: mapInquiry(created),
+            email: {
+              recipient,
+              provider: settings.provider,
+              autoRedirect: settings.auto_redirect,
+              deliveryStatus: delivery.status,
+              deliveryNote: delivery.note,
+              subject: emailData.subject,
+              body: emailData.body,
+              mailtoUrl: emailData.mailtoUrl,
+              gmailUrl: emailData.gmailUrl,
+              gmailThreadUrl: emailData.gmailThreadUrl,
+            },
+          },
+          201,
+          corsHeaders
+        );
+      }
+
+      if (method === 'GET' && pathname === '/api/inquiries/hazdox') {
+        const auth = await requireAdminAuth(request, env, corsHeaders);
+        if (auth.error) return auth.error;
+        const status = url.searchParams.get('status');
+        const search = url.searchParams.get('search');
+        const clauses = [];
+        const params = [];
+        if (status && status !== 'all' && VALID_INQUIRY_STATUSES.has(status)) {
+          clauses.push('status = ?');
+          params.push(status);
+        }
+        if (search && search.trim()) {
+          clauses.push('(full_name LIKE ? OR sender_email LIKE ? OR message LIKE ? OR product_tier LIKE ?)');
+          const like = `%${search.trim()}%`;
+          params.push(like, like, like, like);
+        }
+        const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
+        const { results } = await db
+          .prepare(`SELECT * FROM hazdox_inquiries ${where} ORDER BY id DESC`)
+          .bind(...params)
+          .all();
+        return jsonResponse({ ok: true, inquiries: results.map(mapInquiry) }, 200, corsHeaders);
+      }
+
+      const inquiryIdMatch = pathname.match(/^\/api\/inquiries\/hazdox\/(\d+)$/);
+      if (inquiryIdMatch) {
+        const auth = await requireAdminAuth(request, env, corsHeaders);
+        if (auth.error) return auth.error;
+        const id = Number(inquiryIdMatch[1]);
+
+        if (method === 'PUT') {
+          const existing = await db.prepare('SELECT * FROM hazdox_inquiries WHERE id = ?').bind(id).first();
+          if (!existing) return jsonResponse({ ok: false, error: 'Inquiry not found.' }, 404, corsHeaders);
+          const body = await readJsonBody(request);
+          const nextStatus = VALID_INQUIRY_STATUSES.has(body.status) ? body.status : existing.status;
+          await db
+            .prepare('UPDATE hazdox_inquiries SET status = ?, updated_at = ? WHERE id = ?')
+            .bind(nextStatus, new Date().toISOString(), id)
+            .run();
+          const updated = await db.prepare('SELECT * FROM hazdox_inquiries WHERE id = ?').bind(id).first();
+          return jsonResponse({ ok: true, inquiry: mapInquiry(updated) }, 200, corsHeaders);
+        }
+
+        if (method === 'DELETE') {
+          const res = await db.prepare('DELETE FROM hazdox_inquiries WHERE id = ?').bind(id).run();
+          if (!res.meta.changes) return jsonResponse({ ok: false, error: 'Inquiry not found.' }, 404, corsHeaders);
+          return jsonResponse({ ok: true, deletedId: id }, 200, corsHeaders);
+        }
+      }
+
+      return jsonResponse({ ok: false, error: `Route not found: ${method} ${pathname}` }, 404, corsHeaders);
+    } catch (err) {
+      return jsonResponse({ ok: false, error: err?.message || 'Internal server error' }, 500, corsHeaders);
+    }
+  },
+};

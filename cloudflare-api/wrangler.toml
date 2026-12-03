@@ -1,0 +1,25 @@
+name = "shipmate-api"
+main = "src/worker.js"
+compatibility_date = "2025-02-01"
+
+[vars]
+ADMIN_USER = "admin"
+HAZDOX_RECIPIENT_EMAIL = "steve@shipmate.com"
+ALLOWED_ORIGINS = "*"
+
+# 1. Create your D1 database once:
+#      cd cloudflare-api && npx wrangler d1 create shipmate_db
+# 2. Paste the generated database_id below, then run:
+#      npx wrangler d1 execute shipmate_db --remote --file=./schema.sql
+#      npx wrangler deploy
+[[d1_databases]]
+binding = "DB"
+database_name = "shipmate_db"
+database_id = "cce3b07b-890d-464f-82a0-d2b3cbb904fd"
+
+# Optional: Enable Cloudflare R2 for large PDF / Video uploads (> 1.5 MB)
+# 1. npx wrangler r2 bucket create shipmate-uploads
+# 2. Uncomment the block below and re-deploy
+# [[r2_buckets]]
+# binding = "UPLOADS"
+# bucket_name = "shipmate-uploads"

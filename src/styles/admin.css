@@ -237,12 +237,19 @@ html[data-theme="dark"] .adm-header {
   border-bottom-color: #1E304A;
 }
 
-.adm-header-left,
-.adm-header-right {
+.adm-header-left {
   display: flex;
   align-items: center;
   gap: 12px;
+  flex: 1;
   min-width: 0;
+}
+
+.adm-header-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
 }
 
 .adm-header-crumb {
@@ -252,11 +259,16 @@ html[data-theme="dark"] .adm-header {
   font-size: 0.86rem;
   color: var(--text-muted);
   white-space: nowrap;
+  min-width: 0;
+  overflow: hidden;
 }
 
 .adm-header-crumb strong {
   color: var(--text-heading);
   font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .adm-header-sep {
@@ -768,6 +780,7 @@ html[data-theme="dark"] .adm-rank-bar-fill.dark-fill {
     opacity: 0;
     transform: translate3d(20px, -8px, 0) scale(0.97);
   }
+
   to {
     opacity: 1;
     transform: translate3d(0, 0, 0) scale(1);
@@ -778,6 +791,7 @@ html[data-theme="dark"] .adm-rank-bar-fill.dark-fill {
   from {
     transform: scaleX(1);
   }
+
   to {
     transform: scaleX(0);
   }
@@ -927,17 +941,32 @@ html[data-theme="dark"] .adm-toast-card.error .adm-toast-bar::after {
   background: #EF4444;
 }
 
-/* Mobile Responsive Sidebar */
+/* Mobile Responsive Sidebar & Header */
+.adm-mobile-backdrop {
+  display: none;
+}
+
 .adm-mobile-toggle {
   display: none;
-  padding: 8px 12px;
-  border-radius: 8px;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 9px;
   border: 1px solid var(--border-subtle);
   background: var(--bg-surface);
   color: var(--text-heading);
-  font-weight: 600;
-  font-size: 0.85rem;
   cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.adm-mobile-toggle:hover {
+  background: var(--bg-subtle);
+}
+
+.adm-mobile-toggle svg {
+  width: 19px;
+  height: 19px;
 }
 
 @media (max-width: 1120px) {
@@ -952,10 +981,20 @@ html[data-theme="dark"] .adm-toast-card.error .adm-toast-bar::after {
 }
 
 @media (max-width: 860px) {
+  .adm-mobile-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 35;
+    background: rgba(15, 23, 42, 0.48);
+    backdrop-filter: blur(2px);
+  }
+
   .adm-sidebar {
     position: fixed;
     left: -260px;
     transition: left 200ms ease;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
   }
 
   .adm-sidebar.mobile-open {
@@ -965,26 +1004,109 @@ html[data-theme="dark"] .adm-toast-card.error .adm-toast-bar::after {
   .adm-mobile-toggle {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    justify-content: center;
   }
 
   .adm-header {
-    padding: 12px 18px;
+    padding: 10px 16px;
+    gap: 10px;
   }
 
-  .adm-header-status,
-  .adm-header-site-btn {
+  .adm-header-left {
+    gap: 10px;
+  }
+
+  .adm-header-right {
+    gap: 8px;
+  }
+
+  .adm-header-status {
     display: none;
   }
 
   .adm-toast-wrap {
-    top: 68px;
-    right: 16px;
-    left: 16px;
+    top: 66px;
+    right: 14px;
+    left: 14px;
     width: auto;
   }
 
   .adm-main {
-    padding: 20px 18px 40px;
+    padding: 18px 16px 36px;
   }
+}
+
+@media (max-width: 600px) {
+  .adm-header {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+
+  .adm-header-root,
+  .adm-header-sep {
+    display: none;
+  }
+
+  .adm-header-crumb {
+    font-size: 0.94rem;
+  }
+
+  .adm-theme-switch {
+    padding: 2px;
+    gap: 2px;
+    border-radius: 9px;
+  }
+
+  .adm-theme-switch button {
+    padding: 6px 8px;
+    min-width: 32px;
+    justify-content: center;
+  }
+
+  .adm-theme-switch button span {
+    display: none;
+  }
+
+  .adm-header-site-btn {
+    width: 34px;
+    height: 31px;
+    padding: 0;
+    border-radius: 9px;
+  }
+
+  .adm-header-site-label {
+    display: none;
+  }
+
+  .adm-kpi-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .adm-topbar h1 {
+    font-size: 1.38rem;
+  }
+
+  .adm-main {
+    padding: 16px 12px 32px;
+  }
+}
+
+/* Action Button Icon Sizing & Refresh Spin Animation */
+.adm-shell .btn-sm svg {
+  width: 15px;
+  height: 15px;
+}
+
+@keyframes admIconSpin {
+  from {
+    transform: rotate(0deg);
+  }
+
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.adm-icon-spin {
+  animation: admIconSpin 0.85s linear infinite;
 }

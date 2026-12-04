@@ -2048,6 +2048,90 @@ app.delete('/api/inquiries/hazdox/:id', requireAdminAuth, async (req, res) => {
   }
 });
 
+// ==================== DATABASE BACKUP (SQL EXPORT) ====================
+function escapeMySqlLiteral(value) {
+  if (value === null || value === undefined) return 'NULL';
+  if (typeof value === 'boolean') return value ? '1' : '0';
+  if (typeof value === 'number') return Number.isFinite(value) ? String(value) : 'NULL';
+  if (value instanceof Date) {
+    return `'${value.toISOString().slice(0, 19).replace('T', ' ')}'`;
+  }
+  const str = typeof value === 'object' ? JSON.stringify(value) : String(value);
+  return `'${str
+    .replace(/\\/g, '\\\\')
+    .replace(/'/g, "''")
+    .replace(/\r/g, '\\r')
+    .replace(/\n/g, '\\n')
+    .replace(/\0/g, '\\0')}'`;
+}
+
+app.get('/api/database/backup', requireAdminAuth, async (req, res) => {
+  try {
+    const db = await getPool();
+    const tables = ['admin_users', 'library_forms', 'blog_posts', 'email_settings', 'hazdox_inquiries'];
+    const now = new Date();
+    const stamp = now.toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    const filename = `shipmate_db_backup_${stamp}.sql`;
+    const lines = [
+      '-- ============================================================================',
+      `-- ShipMate, Inc. Database Backup (${DB_CONFIG.database})`,
+      `-- Generated at: ${now.toISOString()}`,
+      '-- ============================================================================',
+      'SET FOREIGN_KEY_CHECKS = 0;',
+      '',
+    ];
+    const counts = {};
+
+    for (const table of tables) {
+      const [[createRow]] = await db.query(`SHOW CREATE TABLE \`${table}\``);
+      const createSql = createRow?.['Create Table'] || createRow?.['Create View'] || '';
+      const [rows] = await db.query(`SELECT * FROM \`${table}\``);
+      counts[table] = rows.length;
+
+      lines.push(`-- Table: ${table} (${rows.length} rows)`);
+      if (createSql) {
+        lines.push(`${createSql.replace(/^CREATE TABLE /i, 'CREATE TABLE IF NOT EXISTS ')};`);
+      }
+      lines.push(`DELETE FROM \`${table}\`;`);
+
+      if (rows.length > 0) {
+        const columns = Object.keys(rows[0]);
+        const colList = columns.map((c) => `\`${c}\``).join(', ');
+        for (const row of rows) {
+          const vals = columns.map((col) => {
+            if (table === 'admin_users' && (col === 'auth_token' || col === 'token_expires_at')) {
+              return 'NULL';
+            }
+            return escapeMySqlLiteral(row[col]);
+          });
+          lines.push(`INSERT INTO \`${table}\` (${colList}) VALUES (${vals.join(', ')});`);
+        }
+      }
+      lines.push('');
+    }
+
+    lines.push('SET FOREIGN_KEY_CHECKS = 1;');
+    lines.push('');
+
+    const sql = lines.join('\n');
+    if (String(req.query.download || '') === '1') {
+      res.setHeader('Content-Type', 'application/sql; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+      return res.send(sql);
+    }
+
+    res.json({
+      ok: true,
+      filename,
+      generatedAt: now.toISOString(),
+      counts,
+      sql,
+    });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
 app.listen(PORT, async () => {
   console.log(`ShipMate API server listening on http://localhost:${PORT}`);
   try {

@@ -1905,6 +1905,80 @@ export default {
         }
       }
 
+      // ==================== DATABASE BACKUP (SQL EXPORT) ====================
+      if (method === 'GET' && pathname === '/api/database/backup') {
+        const auth = await requireAdminAuth(request, env, corsHeaders);
+        if (auth.error) return auth.error;
+
+        const escapeSqliteLiteral = (value) => {
+          if (value === null || value === undefined) return 'NULL';
+          if (typeof value === 'boolean') return value ? '1' : '0';
+          if (typeof value === 'number') return Number.isFinite(value) ? String(value) : 'NULL';
+          const str = typeof value === 'object' ? JSON.stringify(value) : String(value);
+          return `'${str.replace(/'/g, "''")}'`;
+        };
+
+        const tables = ['admin_users', 'library_forms', 'blog_posts', 'email_settings', 'hazdox_inquiries'];
+        const now = new Date();
+        const stamp = now.toISOString().replace(/[:.]/g, '-').slice(0, 19);
+        const filename = `shipmate_db_backup_${stamp}.sql`;
+        const lines = [
+          '-- ============================================================================',
+          '-- ShipMate, Inc. Database Backup (shipmate_db)',
+          `-- Generated at: ${now.toISOString()}`,
+          '-- ============================================================================',
+          'PRAGMA foreign_keys = OFF;',
+          '',
+        ];
+        const counts = {};
+
+        for (const table of tables) {
+          const schemaRow = await db
+            .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?")
+            .bind(table)
+            .first();
+          const { results: rows = [] } = await db.prepare(`SELECT * FROM ${table}`).all();
+          counts[table] = rows.length;
+
+          lines.push(`-- Table: ${table} (${rows.length} rows)`);
+          if (schemaRow?.sql) {
+            lines.push(`${String(schemaRow.sql).replace(/^CREATE TABLE /i, 'CREATE TABLE IF NOT EXISTS ')};`);
+          }
+          lines.push(`DELETE FROM ${table};`);
+
+          if (rows.length > 0) {
+            const columns = Object.keys(rows[0]);
+            const colList = columns.map((c) => `"${c}"`).join(', ');
+            for (const row of rows) {
+              const vals = columns.map((col) => {
+                if (table === 'admin_users' && (col === 'auth_token' || col === 'token_expires_at')) {
+                  return 'NULL';
+                }
+                return escapeSqliteLiteral(row[col]);
+              });
+              lines.push(`INSERT INTO ${table} (${colList}) VALUES (${vals.join(', ')});`);
+            }
+          }
+          lines.push('');
+        }
+
+        lines.push('PRAGMA foreign_keys = ON;');
+        lines.push('');
+
+        const sql = lines.join('\n');
+        return jsonResponse(
+          {
+            ok: true,
+            filename,
+            generatedAt: now.toISOString(),
+            counts,
+            sql,
+          },
+          200,
+          corsHeaders
+        );
+      }
+
       return jsonResponse({ ok: false, error: `Route not found: ${method} ${pathname}` }, 404, corsHeaders);
     } catch (err) {
       return jsonResponse({ ok: false, error: err?.message || 'Internal server error' }, 500, corsHeaders);

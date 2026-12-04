@@ -783,6 +783,6 @@ export const SEARCH_INDEX = [
   { title: 'ShipMate Blog & Regulatory Alerts', to: '/blog', category: 'Blog', desc: 'Lithium battery marine safety alerts, hazardous waste training insights, core values, and incident history.' },
   { title: 'Careers at ShipMate', to: '/careers', category: 'Company', desc: 'Join ShipMate, Inc. — 401K, remote work options, PTO, and insurance benefits.' },
   { title: 'Contact ShipMate, Inc.', to: '/contact', category: 'Contact', desc: '780 Buckaroo Trail, Suite D, Sisters, OR 97759 | Tel: +1 (310) 370-3600 | steve@shipmate.com.' },
-  { title: 'Admin Dashboard — Library Manager (MySQL)', to: '/admin', category: 'Admin', desc: 'Insert, edit, upload, and delete Compliance Library Sample Documents & PDFs in MySQL / phpMyAdmin.' },
+  { title: 'Admin Dashboard — Portal Manager', to: '/admin', category: 'Admin', desc: 'Manage compliance library documents, blog posts, email inquiries, staff users, and database backups.' },
   { title: 'Privacy Policy', to: '/privacy-policy', category: 'Legal', desc: 'ShipMate, Inc. privacy practices and data handling policy.' },
 ];

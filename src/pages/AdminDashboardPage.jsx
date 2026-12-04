@@ -232,6 +232,7 @@ export default function AdminDashboardPage() {
   });
   const [savingEmailSettings, setSavingEmailSettings] = useState(false);
   const [testingEmail, setTestingEmail] = useState(false);
+  const [backingUpDb, setBackingUpDb] = useState(false);
 
   // Library Forms Filter + Modal State
   const [formFilterCat, setFormFilterCat] = useState('all');
@@ -647,19 +648,96 @@ export default function AdminDashboardPage() {
     }
   };
 
-  const handleSeedDefaults = async () => {
-    try {
-      const res = await adminFetch('/api/library/forms/seed', { method: 'POST' });
-      const data = await res.json();
-      if (!res.ok || !data.ok) throw new Error(data.error || 'Seed failed.');
-      showToast(
-        data.inserted > 0
-          ? `Restored ${data.inserted} default ShipMate forms`
-          : 'All 16 default ShipMate forms are already present'
+  const buildLocalBackupSql = () => {
+    const esc = (val) => {
+      if (val === null || val === undefined) return 'NULL';
+      if (typeof val === 'boolean') return val ? '1' : '0';
+      if (typeof val === 'number') return Number.isFinite(val) ? String(val) : 'NULL';
+      const str = typeof val === 'object' ? JSON.stringify(val) : String(val);
+      return `'${str.replace(/'/g, "''")}'`;
+    };
+    const now = new Date();
+    const lines = [
+      '-- ============================================================================',
+      '-- ShipMate, Inc. Database Backup (shipmate_db)',
+      `-- Generated at: ${now.toISOString()}`,
+      '-- ============================================================================',
+      '',
+    ];
+
+    lines.push(`-- Table: library_forms (${forms.length} rows)`);
+    forms.forEach((f) => {
+      lines.push(
+        `INSERT INTO library_forms (id, title, category, meta, image_url, pdf_url, sort_order) VALUES (${esc(f.id)}, ${esc(f.title)}, ${esc(f.category)}, ${esc(f.meta)}, ${esc(f.image_url || f.src || '')}, ${esc(f.pdf_url || f.pdf || '')}, ${esc(f.sort_order ?? 0)});`
       );
-      await fetchAll();
+    });
+    lines.push('');
+
+    lines.push(`-- Table: blog_posts (${posts.length} rows)`);
+    posts.forEach((p) => {
+      lines.push(
+        `INSERT INTO blog_posts (id, slug, title, published_date, author, category, category_label, read_time, image_url, source_url, excerpt, blocks_json) VALUES (${esc(p.id)}, ${esc(p.slug || '')}, ${esc(p.title)}, ${esc(p.published_date || p.date || '')}, ${esc(p.author || '')}, ${esc(p.category || 'regulations')}, ${esc(p.categoryLabel || p.category_label || '')}, ${esc(p.readTime || p.read_time || '4 min read')}, ${esc(p.image_url || p.img || '')}, ${esc(p.sourceUrl || p.source_url || '')}, ${esc(p.excerpt || '')}, ${esc(p.blocks ? JSON.stringify(p.blocks) : p.blocks_json || '[]')});`
+      );
+    });
+    lines.push('');
+
+    lines.push(`-- Table: admin_users (${users.length} rows)`);
+    users.forEach((u) => {
+      lines.push(
+        `INSERT INTO admin_users (id, full_name, username, email, role, status) VALUES (${esc(u.id)}, ${esc(u.full_name)}, ${esc(u.username)}, ${esc(u.email)}, ${esc(u.role)}, ${esc(u.status)});`
+      );
+    });
+    lines.push('');
+
+    lines.push(`-- Table: hazdox_inquiries (${inquiries.length} rows)`);
+    inquiries.forEach((inq) => {
+      lines.push(
+        `INSERT INTO hazdox_inquiries (id, inquiry_type, full_name, sender_email, recipient_email, subject, transport_modes_json, product_tier, message, status) VALUES (${esc(inq.id)}, ${esc(inq.inquiry_type || 'hazdox')}, ${esc(inq.full_name)}, ${esc(inq.sender_email)}, ${esc(inq.recipient_email || '')}, ${esc(inq.subject || '')}, ${esc(JSON.stringify(inq.transport_modes || []))}, ${esc(inq.product_tier || '')}, ${esc(inq.message || '')}, ${esc(inq.status || 'New')});`
+      );
+    });
+    lines.push('');
+
+    lines.push('-- Table: email_settings (1 row)');
+    lines.push(
+      `INSERT INTO email_settings (id, recipient_email, provider, smtp_host, smtp_port, smtp_secure, smtp_user, from_email, auto_redirect) VALUES (1, ${esc(emailSettings.recipient_email)}, ${esc(emailSettings.provider)}, ${esc(emailSettings.smtp_host)}, ${esc(emailSettings.smtp_port)}, ${esc(emailSettings.smtp_secure)}, ${esc(emailSettings.smtp_user)}, ${esc(emailSettings.from_email)}, ${esc(emailSettings.auto_redirect)});`
+    );
+    lines.push('');
+    return lines.join('\n');
+  };
+
+  const triggerSqlDownload = (sqlText, filename) => {
+    const blob = new Blob([sqlText], { type: 'application/sql;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  const handleBackupDatabase = async () => {
+    setBackingUpDb(true);
+    try {
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+      const defaultFilename = `shipmate_db_backup_${stamp}.sql`;
+      const res = await adminFetch('/api/database/backup');
+      if (res.status === 404) {
+        const localSql = buildLocalBackupSql();
+        triggerSqlDownload(localSql, defaultFilename);
+        showToast(`Database backup downloaded (${defaultFilename})`);
+        return;
+      }
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || 'Database backup failed.');
+      const filename = data.filename || defaultFilename;
+      triggerSqlDownload(data.sql, filename);
+      showToast(`Database backup downloaded (${filename})`);
     } catch (err) {
-      showToast(err.message, true);
+      showToast(err.message || 'Database backup failed.', true);
+    } finally {
+      setBackingUpDb(false);
     }
   };
 
@@ -736,22 +814,6 @@ export default function AdminDashboardPage() {
       showToast(err.message, true);
     } finally {
       setSavingPost(false);
-    }
-  };
-
-  const handleSeedBlogDefaults = async () => {
-    try {
-      const res = await adminFetch('/api/blog/posts/seed', { method: 'POST' });
-      const data = await res.json();
-      if (!res.ok || !data.ok) throw new Error(data.error || 'Seed failed.');
-      showToast(
-        data.inserted > 0
-          ? `Restored ${data.inserted} default ShipMate blog posts`
-          : 'All 9 default ShipMate blog posts are already present'
-      );
-      await fetchAll();
-    } catch (err) {
-      showToast(err.message, true);
     }
   };
 
@@ -1625,8 +1687,8 @@ export default function AdminDashboardPage() {
                   <button type="button" className="btn btn-primary btn-sm" onClick={openCreateFormModal}>
                     + Add Sample Form
                   </button>
-                  <button type="button" className="btn btn-outline btn-sm" onClick={handleSeedDefaults}>
-                    Restore 16 Defaults
+                  <button type="button" className="btn btn-outline btn-sm" onClick={handleBackupDatabase} disabled={backingUpDb}>
+                    {backingUpDb ? 'Backing up...' : 'Backup Database'}
                   </button>
                   <button type="button" className="btn btn-outline btn-sm" onClick={fetchAll} disabled={loading}>
                     {loading ? 'Refreshing...' : 'Refresh'}
@@ -1722,8 +1784,8 @@ export default function AdminDashboardPage() {
                   <button type="button" className="btn btn-primary btn-sm" onClick={openCreatePostModal}>
                     + Add Blog Post
                   </button>
-                  <button type="button" className="btn btn-outline btn-sm" onClick={handleSeedBlogDefaults}>
-                    Restore 9 Defaults
+                  <button type="button" className="btn btn-outline btn-sm" onClick={handleBackupDatabase} disabled={backingUpDb}>
+                    {backingUpDb ? 'Backing up...' : 'Backup Database'}
                   </button>
                   <button type="button" className="btn btn-outline btn-sm" onClick={fetchAll} disabled={loading}>
                     {loading ? 'Refreshing...' : 'Refresh'}
@@ -2097,7 +2159,12 @@ export default function AdminDashboardPage() {
               <div className="adm-topbar">
                 <div>
                   <h1>Settings</h1>
-                  <div className="adm-topbar-sub">Email API routing &amp; portal shortcuts</div>
+                  <div className="adm-topbar-sub">Email API routing, database backup &amp; portal shortcuts</div>
+                </div>
+                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+                  <button type="button" className="btn btn-outline btn-sm" onClick={handleBackupDatabase} disabled={backingUpDb}>
+                    {backingUpDb ? 'Backing up...' : 'Backup Database'}
+                  </button>
                 </div>
               </div>
 

@@ -24,7 +24,7 @@ export default function BlogPage() {
           setPosts(data.posts);
         }
       })
-      .catch(() => {});
+      .catch(() => { });
     return () => {
       mounted = false;
     };

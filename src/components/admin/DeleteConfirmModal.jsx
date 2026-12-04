@@ -1,0 +1,115 @@
+import { CancelIcon, TrashIcon } from '../Icons';
+import { getInitials } from './adminConstants';
+
+export default function DeleteConfirmModal({ deleteTarget, deleting, onClose, onConfirm }) {
+  return (
+    <div
+      className={`modal-backdrop${deleteTarget ? ' open' : ''}`}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Confirm Delete"
+      onClick={(e) => { if (e.target === e.currentTarget && !deleting) onClose(); }}
+    >
+      {deleteTarget && (
+        <div className="modal-dialog" style={{ width: 'min(480px, 100%)' }}>
+          <div className="modal-head">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <span className="icon-box crimson" style={{ width: 36, height: 36, marginBottom: 0 }}>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><polyline points="3 6 5 6 21 6" /><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" /><path d="M10 11v6" /><path d="M14 11v6" /><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" /></svg>
+              </span>
+              <h3 style={{ margin: 0, fontSize: '1.12rem' }}>
+                {deleteTarget.type === 'form'
+                  ? 'Delete Sample Document?'
+                  : deleteTarget.type === 'post'
+                    ? 'Delete Blog Post?'
+                    : deleteTarget.type === 'inquiry'
+                      ? (deleteTarget.item?.inquiry_type === 'kit'
+                        ? 'Delete Kit Order Inquiry?'
+                        : deleteTarget.item?.inquiry_type === 'contact'
+                          ? 'Delete Contact Message?'
+                          : 'Delete HazDox Inquiry?')
+                      : 'Delete Staff User?'}
+              </h3>
+            </div>
+            <button className="icon-btn" type="button" disabled={deleting} onClick={onClose} aria-label="Close modal">
+              &times;
+            </button>
+          </div>
+
+          <div className="modal-body">
+            <p className="text-muted" style={{ fontSize: '0.92rem', marginBottom: 16 }}>
+              This action will permanently remove this{' '}
+              {deleteTarget.type === 'form'
+                ? 'sample document'
+                : deleteTarget.type === 'post'
+                  ? 'blog post'
+                  : deleteTarget.type === 'inquiry'
+                    ? 'inquiry message'
+                    : 'user account'}{' '}
+              and cannot be undone.
+            </p>
+
+            <div className="card-subtle-tile" style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 22 }}>
+              {deleteTarget.type === 'form' ? (
+                <>
+                  <div className="admin-thumb"><img src={deleteTarget.item.src} alt={deleteTarget.item.title} /></div>
+                  <div>
+                    <strong style={{ color: 'var(--text-heading)', display: 'block' }}>{deleteTarget.item.title}</strong>
+                    <span className="mono text-muted" style={{ fontSize: '0.76rem' }}>
+                      #{deleteTarget.item.id} &bull; {deleteTarget.item.meta}
+                    </span>
+                  </div>
+                </>
+              ) : deleteTarget.type === 'post' ? (
+                <>
+                  <div className="admin-thumb" style={{ width: 64, height: 46 }}>
+                    <img src={deleteTarget.item.img} alt={deleteTarget.item.title} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                  </div>
+                  <div>
+                    <strong style={{ color: 'var(--text-heading)', display: 'block' }}>{deleteTarget.item.title}</strong>
+                    <span className="mono text-muted" style={{ fontSize: '0.76rem' }}>
+                      #{deleteTarget.item.id} &bull; {deleteTarget.item.author} &bull; {deleteTarget.item.date}
+                    </span>
+                  </div>
+                </>
+              ) : deleteTarget.type === 'inquiry' ? (
+                <>
+                  <div className="adm-user-avatar" style={{ background: 'var(--green-700)' }}>
+                    {getInitials(deleteTarget.item.full_name)}
+                  </div>
+                  <div>
+                    <strong style={{ color: 'var(--text-heading)', display: 'block' }}>{deleteTarget.item.full_name}</strong>
+                    <span className="mono text-muted" style={{ fontSize: '0.76rem' }}>
+                      {deleteTarget.item.sender_email} &bull; {deleteTarget.item.product_tier} Products
+                    </span>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="adm-user-avatar" style={{ background: 'var(--navy-800)' }}>
+                    {getInitials(deleteTarget.item.full_name)}
+                  </div>
+                  <div>
+                    <strong style={{ color: 'var(--text-heading)', display: 'block' }}>{deleteTarget.item.full_name}</strong>
+                    <span className="mono text-muted" style={{ fontSize: '0.76rem' }}>
+                      @{deleteTarget.item.username} &bull; {deleteTarget.item.email} ({deleteTarget.item.role})
+                    </span>
+                  </div>
+                </>
+              )}
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              <button type="button" className="btn btn-outline" disabled={deleting} onClick={onClose}>
+                <CancelIcon /> Cancel
+              </button>
+              <button type="button" className="btn btn-crimson" disabled={deleting} onClick={onConfirm}>
+                <TrashIcon /> {deleting ? 'Deleting...' : 'Delete Permanently'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -2136,9 +2136,9 @@ export default function AdminDashboardPage() {
                         value={emailSettings.provider}
                         onChange={(e) => setEmailSettings({ ...emailSettings, provider: e.target.value })}
                       >
-                        <option value="mailto">Direct Email Redirect (mailto / Gmail) + MySQL Inbox</option>
-                        <option value="smtp">Real SMTP Server (Gmail / Outlook / Custom) + MySQL Inbox</option>
-                        <option value="resend">Resend Email API (HTTPS) + MySQL Inbox</option>
+                        <option value="mailto">Direct Email Redirect (mailto / Gmail)</option>
+                        <option value="smtp">Real SMTP Server (Gmail / Outlook / Custom)</option>
+                        <option value="resend">Resend Email API (HTTPS)</option>
                       </select>
                     </div>
                   </div>

@@ -1,6 +1,6 @@
 import { ExternalIcon } from '../Icons';
 import CategoryCurveChart from './CategoryCurveChart';
-import { CATEGORY_LABEL_MAP } from './adminConstants';
+import { CATEGORY_LABEL_MAP, parseRecordTimestamp } from './adminConstants';
 
 export default function DashboardOverviewTab({
   forms,
@@ -11,12 +11,30 @@ export default function DashboardOverviewTab({
   setRangePill,
   activeUsersCount,
   newInquiriesCount,
-  categoryStats,
+  chartData,
   rankedCategories,
   roleStats,
   onOpenCreateFormModal,
   onSelectTab,
 }) {
+  const rangeLabel =
+    rangePill === '7d' ? 'Last 7 days' : rangePill === '30d' ? 'Last 30 days' : 'All time';
+
+  const chartSubtitle =
+    rangePill === '7d'
+      ? `Documents added or updated per day (${rangeLabel} • ${forms.length} ${forms.length === 1 ? 'form' : 'forms'})`
+      : rangePill === '30d'
+        ? `Documents added or updated in 5-day intervals (${rangeLabel} • ${forms.length} ${forms.length === 1 ? 'form' : 'forms'})`
+        : `Active sample documents & PDFs by transport mode (${rangeLabel} • ${forms.length} ${forms.length === 1 ? 'form' : 'forms'})`;
+
+  const recentForms = [...forms]
+    .sort((a, b) => {
+      const ta = parseRecordTimestamp(a.updated_at || a.created_at) ?? 0;
+      const tb = parseRecordTimestamp(b.updated_at || b.created_at) ?? 0;
+      return tb - ta;
+    })
+    .slice(0, 5);
+
   return (
     <>
       <div className="adm-topbar">
@@ -30,7 +48,14 @@ export default function DashboardOverviewTab({
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           <div className="adm-segmented" role="tablist" aria-label="View scope">
             {[['7d', '7 days'], ['30d', '30 days'], ['all', 'All time']].map(([k, lbl]) => (
-              <button key={k} type="button" className={rangePill === k ? 'active' : ''} onClick={() => setRangePill(k)}>
+              <button
+                key={k}
+                type="button"
+                role="tab"
+                aria-selected={rangePill === k}
+                className={rangePill === k ? 'active' : ''}
+                onClick={() => setRangePill(k)}
+              >
                 {lbl}
               </button>
             ))}
@@ -89,20 +114,20 @@ export default function DashboardOverviewTab({
           <div className="adm-card-head">
             <div>
               <h3>Library Forms Distribution</h3>
-              <p>Active sample documents &amp; PDFs by transport mode ({rangePill === '7d' ? 'Last 7 days' : rangePill === '30d' ? 'Last 30 days' : 'All records'})</p>
+              <p>{chartSubtitle}</p>
             </div>
             <button type="button" className="btn btn-primary btn-sm" onClick={onOpenCreateFormModal}>
               + Add Form
             </button>
           </div>
-          <CategoryCurveChart data={categoryStats} />
+          <CategoryCurveChart data={chartData} />
         </div>
 
         <div className="adm-card">
           <div className="adm-card-head">
             <div>
               <h3>Top Categories</h3>
-              <p>By stored PDF forms</p>
+              <p>By stored PDF forms ({rangeLabel})</p>
             </div>
           </div>
           <div className="adm-rank-list">
@@ -183,22 +208,30 @@ export default function DashboardOverviewTab({
                 </tr>
               </thead>
               <tbody>
-                {forms.slice(0, 5).map((item, idx) => (
-                  <tr key={item.id}>
-                    <td className="mono text-muted">#{idx + 1}</td>
-                    <td>
-                      <strong style={{ color: 'var(--text-heading)', fontSize: '0.88rem', display: 'block' }}>{item.title}</strong>
-                      <span className="mono text-muted" style={{ fontSize: '0.74rem' }}>{item.meta}</span>
+                {recentForms.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} style={{ textAlign: 'center', padding: 28 }} className="text-muted">
+                      No library documents updated in {rangeLabel.toLowerCase()}.
                     </td>
-                    <td><span className="search-badge">{CATEGORY_LABEL_MAP[item.category]}</span></td>
-                    <td>
-                      <a href={item.pdf} target="_blank" rel="noopener noreferrer" className="text-green" style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontWeight: 600, fontSize: '0.82rem' }}>
-                        PDF <ExternalIcon />
-                      </a>
-                    </td>
-                    <td><span className="adm-pill active-pill">Published</span></td>
                   </tr>
-                ))}
+                ) : (
+                  recentForms.map((item, idx) => (
+                    <tr key={item.id}>
+                      <td className="mono text-muted">#{idx + 1}</td>
+                      <td>
+                        <strong style={{ color: 'var(--text-heading)', fontSize: '0.88rem', display: 'block' }}>{item.title}</strong>
+                        <span className="mono text-muted" style={{ fontSize: '0.74rem' }}>{item.meta}</span>
+                      </td>
+                      <td><span className="search-badge">{CATEGORY_LABEL_MAP[item.category]}</span></td>
+                      <td>
+                        <a href={item.pdf} target="_blank" rel="noopener noreferrer" className="text-green" style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontWeight: 600, fontSize: '0.82rem' }}>
+                          PDF <ExternalIcon />
+                        </a>
+                      </td>
+                      <td><span className="adm-pill active-pill">Published</span></td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>

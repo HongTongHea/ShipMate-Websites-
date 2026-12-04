@@ -3,6 +3,9 @@ import { ExternalIcon, EyeIcon, RefreshIcon, SearchIcon, TrashIcon } from '../Ic
 import { formatDate } from './adminConstants';
 
 export default function InquiriesTab({
+  isAdmin = false,
+  canEdit = true,
+  canDelete = true,
   inquiries,
   filteredInquiries,
   emailSettings,
@@ -39,9 +42,11 @@ export default function InquiriesTab({
           <Link to="/contact#contact-form" className="btn btn-crimson btn-sm">
             Contact Form <ExternalIcon />
           </Link>
-          <button type="button" className="btn btn-outline btn-sm" onClick={onOpenSettings}>
-            Email API Settings
-          </button>
+          {isAdmin && (
+            <button type="button" className="btn btn-outline btn-sm" onClick={onOpenSettings}>
+              Email API Settings
+            </button>
+          )}
           <button type="button" className="btn btn-outline btn-sm" onClick={onRefresh} disabled={loading}>
             <RefreshIcon spinning={loading} /> {loading ? 'Refreshing...' : 'Refresh'}
           </button>
@@ -170,6 +175,7 @@ export default function InquiriesTab({
                         className="form-control"
                         style={{ height: 32, padding: '0 6px', fontSize: '0.77rem', width: 96 }}
                         value={inq.status}
+                        disabled={!canEdit}
                         onChange={(e) => onUpdateStatus(inq.id, e.target.value)}
                         aria-label={`Status for inquiry from ${inq.full_name}`}
                       >
@@ -191,19 +197,21 @@ export default function InquiriesTab({
                           style={{ padding: '0 10px' }}
                           title={`Open "${inq.subject}" thread in Gmail to reply`}
                           onClick={() => {
-                            if (inq.status === 'New') onUpdateStatus(inq.id, 'Replied');
+                            if (canEdit && inq.status === 'New') onUpdateStatus(inq.id, 'Replied');
                           }}
                         >
                           Reply Gmail <ExternalIcon />
                         </a>
-                        <button
-                          type="button"
-                          className="btn btn-crimson btn-sm"
-                          style={{ padding: '0 10px' }}
-                          onClick={() => onDeleteInquiry(inq)}
-                        >
-                          <TrashIcon /> Delete
-                        </button>
+                        {canDelete && (
+                          <button
+                            type="button"
+                            className="btn btn-crimson btn-sm"
+                            style={{ padding: '0 10px' }}
+                            onClick={() => onDeleteInquiry(inq)}
+                          >
+                            <TrashIcon /> Delete
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>

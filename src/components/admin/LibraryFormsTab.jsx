@@ -2,6 +2,10 @@ import { BackupIcon, EditIcon, ExternalIcon, EyeIcon, RefreshIcon, SearchIcon, T
 import { CATEGORY_LABEL_MAP, prettifyCategorySlug } from './adminConstants';
 
 export default function LibraryFormsTab({
+  isAdmin = false,
+  canCreate = true,
+  canEdit = true,
+  canDelete = true,
   forms,
   filteredForms,
   categoryStats,
@@ -30,15 +34,21 @@ export default function LibraryFormsTab({
           </div>
         </div>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-          <button type="button" className="btn btn-primary btn-sm" onClick={onOpenCreateForm}>
-            + Add Sample Form
-          </button>
-          <button type="button" className="btn btn-outline btn-sm" onClick={onOpenCategories}>
-            + Category
-          </button>
-          <button type="button" className="btn btn-outline btn-sm" onClick={onBackupDatabase} disabled={backingUpDb}>
-            <BackupIcon /> {backingUpDb ? 'Backing up...' : 'Backup Database'}
-          </button>
+          {canCreate && (
+            <button type="button" className="btn btn-primary btn-sm" onClick={onOpenCreateForm}>
+              + Add Sample Form
+            </button>
+          )}
+          {(canCreate || canDelete) && (
+            <button type="button" className="btn btn-outline btn-sm" onClick={onOpenCategories}>
+              + Category
+            </button>
+          )}
+          {isAdmin && (
+            <button type="button" className="btn btn-outline btn-sm" onClick={onBackupDatabase} disabled={backingUpDb}>
+              <BackupIcon /> {backingUpDb ? 'Backing up...' : 'Backup Database'}
+            </button>
+          )}
           <button type="button" className="btn btn-outline btn-sm" onClick={onRefresh} disabled={loading}>
             <RefreshIcon spinning={loading} /> {loading ? 'Refreshing...' : 'Refresh'}
           </button>
@@ -108,12 +118,16 @@ export default function LibraryFormsTab({
                         <button type="button" className="btn btn-outline btn-sm" onClick={() => onViewForm(item)}>
                           <EyeIcon /> View
                         </button>
-                        <button type="button" className="btn btn-outline btn-sm" onClick={() => onOpenEditForm(item)}>
-                          <EditIcon /> Edit
-                        </button>
-                        <button type="button" className="btn btn-crimson btn-sm" onClick={() => onDeleteForm(item)}>
-                          <TrashIcon /> Delete
-                        </button>
+                        {canEdit && (
+                          <button type="button" className="btn btn-outline btn-sm" onClick={() => onOpenEditForm(item)}>
+                            <EditIcon /> Edit
+                          </button>
+                        )}
+                        {canDelete && (
+                          <button type="button" className="btn btn-crimson btn-sm" onClick={() => onDeleteForm(item)}>
+                            <TrashIcon /> Delete
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>

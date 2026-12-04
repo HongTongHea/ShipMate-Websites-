@@ -296,6 +296,45 @@ function mapForm(row) {
   };
 }
 
+function defaultPermissionsForRole(role) {
+  if (role === 'Admin') return { create: true, edit: true, delete: true };
+  if (role === 'Editor') return { create: true, edit: true, delete: false };
+  return { create: false, edit: false, delete: false };
+}
+
+function normalizePermissions(role, raw) {
+  if (role === 'Admin') return { create: true, edit: true, delete: true };
+  if (raw && typeof raw === 'object') {
+    return {
+      create: Boolean(raw.create),
+      edit: Boolean(raw.edit),
+      delete: Boolean(raw.delete),
+    };
+  }
+  return defaultPermissionsForRole(role);
+}
+
+function resolveUserPermissions(user) {
+  if (!user) return { create: false, edit: false, delete: false };
+  if (user.role === 'Admin') return { create: true, edit: true, delete: true };
+  if (user.permissions_json) {
+    try {
+      const parsed = JSON.parse(user.permissions_json);
+      return normalizePermissions(user.role, parsed);
+    } catch {
+      // fall through to role defaults
+    }
+  }
+  return defaultPermissionsForRole(user.role);
+}
+
+function hasUserPermission(user, action) {
+  if (!user) return false;
+  if (user.role === 'Admin') return true;
+  const perms = resolveUserPermissions(user);
+  return Boolean(perms[action]);
+}
+
 function mapUser(row) {
   const hasActiveSession = Boolean(
     row.auth_token &&
@@ -308,6 +347,7 @@ function mapUser(row) {
     email: row.email,
     role: row.role,
     status: row.status,
+    permissions: resolveUserPermissions(row),
     has_active_session: hasActiveSession,
     token_expires_at: row.token_expires_at || null,
     last_login_at: row.last_login_at,
@@ -735,6 +775,16 @@ async function ensureSeeded(env) {
       db.prepare('ALTER TABLE blog_posts_new RENAME TO blog_posts'),
       db.prepare('CREATE INDEX IF NOT EXISTS idx_blog_posts_category ON blog_posts (category)'),
     ]);
+  }
+
+  // Ensure permissions_json column exists on admin_users
+  try {
+    const { results: userCols = [] } = await db.prepare('PRAGMA table_info(admin_users)').all();
+    if (!userCols.some((c) => c.name === 'permissions_json')) {
+      await db.prepare('ALTER TABLE admin_users ADD COLUMN permissions_json TEXT DEFAULT NULL').run();
+    }
+  } catch {
+    // ignore if column already exists
   }
 
   seededIsolate = true;
@@ -1487,6 +1537,9 @@ export default {
         }
 
         if (method === 'POST') {
+          if (auth.user?.role !== 'Admin') {
+            return jsonResponse({ ok: false, error: 'Only Admin users can create accounts.' }, 403, corsHeaders);
+          }
           const body = await readJsonBody(request);
           const fullName = String(body.full_name || '').trim();
           const username = String(body.username || '').trim().toLowerCase();
@@ -1494,6 +1547,8 @@ export default {
           const password = String(body.password || '');
           const role = VALID_ROLES.has(body.role) ? body.role : 'Editor';
           const status = VALID_STATUSES.has(body.status) ? body.status : 'Active';
+          const permissions = normalizePermissions(role, body.permissions);
+          const permissionsJson = JSON.stringify(permissions);
 
           if (!fullName || !username || !email || password.length < 4) {
             return jsonResponse(
@@ -1506,8 +1561,10 @@ export default {
           try {
             const hash = await hashPassword(password);
             const res = await db
-              .prepare('INSERT INTO admin_users (full_name, username, email, password_hash, role, status) VALUES (?, ?, ?, ?, ?, ?)')
-              .bind(fullName, username, email, hash, role, status)
+              .prepare(
+                'INSERT INTO admin_users (full_name, username, email, password_hash, role, status, permissions_json) VALUES (?, ?, ?, ?, ?, ?, ?)'
+              )
+              .bind(fullName, username, email, hash, role, status, permissionsJson)
               .run();
             const created = await db.prepare('SELECT * FROM admin_users WHERE id = ?').bind(res.meta.last_row_id).first();
             return jsonResponse({ ok: true, user: mapUser(created) }, 201, corsHeaders);
@@ -1524,6 +1581,9 @@ export default {
       if (userIdMatch) {
         const auth = await requireAdminAuth(request, env, corsHeaders);
         if (auth.error) return auth.error;
+        if (auth.user?.role !== 'Admin') {
+          return jsonResponse({ ok: false, error: 'Only Admin users can manage user accounts and permissions.' }, 403, corsHeaders);
+        }
         const id = Number(userIdMatch[1]);
 
         if (method === 'PUT') {
@@ -1536,6 +1596,11 @@ export default {
           const email = String(body.email ?? existing.email).trim().toLowerCase();
           const role = VALID_ROLES.has(body.role) ? body.role : existing.role;
           const status = VALID_STATUSES.has(body.status) ? body.status : existing.status;
+          const permissions = normalizePermissions(
+            role,
+            body.permissions !== undefined ? body.permissions : resolveUserPermissions({ ...existing, role })
+          );
+          const permissionsJson = JSON.stringify(permissions);
           const newPass = String(body.password || '');
           const passwordHash = newPass.length >= 4 ? await hashPassword(newPass) : existing.password_hash;
           const nowIso = new Date().toISOString();
@@ -1544,16 +1609,16 @@ export default {
             if (status === 'Inactive') {
               await db
                 .prepare(
-                  'UPDATE admin_users SET full_name = ?, username = ?, email = ?, password_hash = ?, role = ?, status = ?, auth_token = NULL, token_expires_at = NULL, updated_at = ? WHERE id = ?'
+                  'UPDATE admin_users SET full_name = ?, username = ?, email = ?, password_hash = ?, role = ?, status = ?, permissions_json = ?, auth_token = NULL, token_expires_at = NULL, updated_at = ? WHERE id = ?'
                 )
-                .bind(fullName, username, email, passwordHash, role, status, nowIso, id)
+                .bind(fullName, username, email, passwordHash, role, status, permissionsJson, nowIso, id)
                 .run();
             } else {
               await db
                 .prepare(
-                  'UPDATE admin_users SET full_name = ?, username = ?, email = ?, password_hash = ?, role = ?, status = ?, updated_at = ? WHERE id = ?'
+                  'UPDATE admin_users SET full_name = ?, username = ?, email = ?, password_hash = ?, role = ?, status = ?, permissions_json = ?, updated_at = ? WHERE id = ?'
                 )
-                .bind(fullName, username, email, passwordHash, role, status, nowIso, id)
+                .bind(fullName, username, email, passwordHash, role, status, permissionsJson, nowIso, id)
                 .run();
             }
             const updated = await db.prepare('SELECT * FROM admin_users WHERE id = ?').bind(id).first();
@@ -1607,6 +1672,9 @@ export default {
         if (method === 'POST') {
           const auth = await requireAdminAuth(request, env, corsHeaders);
           if (auth.error) return auth.error;
+          if (!hasUserPermission(auth.user, 'create')) {
+            return jsonResponse({ ok: false, error: 'You do not have permission to create categories.' }, 403, corsHeaders);
+          }
           const body = await readJsonBody(request);
           const scope = body.scope === 'blog' ? 'blog' : body.scope === 'library' ? 'library' : '';
           const label = String(body.label || '').trim();
@@ -1647,6 +1715,9 @@ export default {
       if (categoryIdMatch && method === 'DELETE') {
         const auth = await requireAdminAuth(request, env, corsHeaders);
         if (auth.error) return auth.error;
+        if (!hasUserPermission(auth.user, 'delete')) {
+          return jsonResponse({ ok: false, error: 'You do not have permission to delete categories.' }, 403, corsHeaders);
+        }
         const id = Number(categoryIdMatch[1]);
         const existing = await db.prepare('SELECT * FROM categories WHERE id = ?').bind(id).first();
         if (!existing) return jsonResponse({ ok: false, error: 'Category not found.' }, 404, corsHeaders);
@@ -1701,6 +1772,9 @@ export default {
         if (method === 'POST') {
           const auth = await requireAdminAuth(request, env, corsHeaders);
           if (auth.error) return auth.error;
+          if (!hasUserPermission(auth.user, 'create')) {
+            return jsonResponse({ ok: false, error: 'You do not have permission to create forms.' }, 403, corsHeaders);
+          }
 
           const ct = request.headers.get('content-type') || '';
           let title = '';
@@ -1782,6 +1856,9 @@ export default {
         const id = Number(formIdMatch[1]);
 
         if (method === 'PUT') {
+          if (!hasUserPermission(auth.user, 'edit')) {
+            return jsonResponse({ ok: false, error: 'You do not have permission to edit forms.' }, 403, corsHeaders);
+          }
           const existing = await db.prepare('SELECT * FROM library_forms WHERE id = ?').bind(id).first();
           if (!existing) return jsonResponse({ ok: false, error: 'Form not found.' }, 404, corsHeaders);
 
@@ -1836,6 +1913,9 @@ export default {
         }
 
         if (method === 'DELETE') {
+          if (!hasUserPermission(auth.user, 'delete')) {
+            return jsonResponse({ ok: false, error: 'You do not have permission to delete forms.' }, 403, corsHeaders);
+          }
           const res = await db.prepare('DELETE FROM library_forms WHERE id = ?').bind(id).run();
           if (!res.meta.changes) return jsonResponse({ ok: false, error: 'Form not found.' }, 404, corsHeaders);
           return jsonResponse({ ok: true, deletedId: id }, 200, corsHeaders);
@@ -1901,6 +1981,9 @@ export default {
         if (method === 'POST') {
           const auth = await requireAdminAuth(request, env, corsHeaders);
           if (auth.error) return auth.error;
+          if (!hasUserPermission(auth.user, 'create')) {
+            return jsonResponse({ ok: false, error: 'You do not have permission to create blog posts.' }, 403, corsHeaders);
+          }
 
           const ct = request.headers.get('content-type') || '';
           const getField = ct.includes('multipart/form-data') ? await request.formData() : await readJsonBody(request);
@@ -2014,6 +2097,9 @@ export default {
         const id = Number(postIdMatch[1]);
 
         if (method === 'PUT') {
+          if (!hasUserPermission(auth.user, 'edit')) {
+            return jsonResponse({ ok: false, error: 'You do not have permission to edit blog posts.' }, 403, corsHeaders);
+          }
           const existing = await db.prepare('SELECT * FROM blog_posts WHERE id = ?').bind(id).first();
           if (!existing) return jsonResponse({ ok: false, error: 'Blog post not found.' }, 404, corsHeaders);
 
@@ -2082,6 +2168,9 @@ export default {
         }
 
         if (method === 'DELETE') {
+          if (!hasUserPermission(auth.user, 'delete')) {
+            return jsonResponse({ ok: false, error: 'You do not have permission to delete blog posts.' }, 403, corsHeaders);
+          }
           const res = await db.prepare('DELETE FROM blog_posts WHERE id = ?').bind(id).run();
           if (!res.meta.changes) return jsonResponse({ ok: false, error: 'Blog post not found.' }, 404, corsHeaders);
           return jsonResponse({ ok: true, deletedId: id }, 200, corsHeaders);
@@ -2106,6 +2195,9 @@ export default {
       if (pathname === '/api/settings/email') {
         const auth = await requireAdminAuth(request, env, corsHeaders);
         if (auth.error) return auth.error;
+        if (auth.user?.role !== 'Admin') {
+          return jsonResponse({ ok: false, error: 'Only Admin users can manage Email API settings.' }, 403, corsHeaders);
+        }
 
         if (method === 'GET') {
           const settings = await getEmailSettings(env);
@@ -2177,6 +2269,9 @@ export default {
       if (method === 'POST' && pathname === '/api/settings/email/test') {
         const auth = await requireAdminAuth(request, env, corsHeaders);
         if (auth.error) return auth.error;
+        if (auth.user?.role !== 'Admin') {
+          return jsonResponse({ ok: false, error: 'Only Admin users can test Email API settings.' }, 403, corsHeaders);
+        }
         const body = await readJsonBody(request);
         const settings = await getEmailSettings(env);
         const to = String(body.to || settings.recipient_email || '').trim();
@@ -2393,6 +2488,9 @@ export default {
         const id = Number(inquiryIdMatch[1]);
 
         if (method === 'PUT') {
+          if (!hasUserPermission(auth.user, 'edit')) {
+            return jsonResponse({ ok: false, error: 'You do not have permission to update inquiry status.' }, 403, corsHeaders);
+          }
           const existing = await db.prepare('SELECT * FROM hazdox_inquiries WHERE id = ?').bind(id).first();
           if (!existing) return jsonResponse({ ok: false, error: 'Inquiry not found.' }, 404, corsHeaders);
           const body = await readJsonBody(request);
@@ -2406,6 +2504,9 @@ export default {
         }
 
         if (method === 'DELETE') {
+          if (!hasUserPermission(auth.user, 'delete')) {
+            return jsonResponse({ ok: false, error: 'You do not have permission to delete inquiries.' }, 403, corsHeaders);
+          }
           const res = await db.prepare('DELETE FROM hazdox_inquiries WHERE id = ?').bind(id).run();
           if (!res.meta.changes) return jsonResponse({ ok: false, error: 'Inquiry not found.' }, 404, corsHeaders);
           return jsonResponse({ ok: true, deletedId: id }, 200, corsHeaders);
@@ -2416,6 +2517,9 @@ export default {
       if (method === 'GET' && pathname === '/api/database/backup') {
         const auth = await requireAdminAuth(request, env, corsHeaders);
         if (auth.error) return auth.error;
+        if (auth.user?.role !== 'Admin') {
+          return jsonResponse({ ok: false, error: 'Only Admin users can back up the database.' }, 403, corsHeaders);
+        }
 
         const escapeSqliteLiteral = (value) => {
           if (value === null || value === undefined) return 'NULL';

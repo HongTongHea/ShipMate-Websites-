@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS `admin_users` (
   `password_hash` VARCHAR(255) NOT NULL,
   `role` ENUM('Admin','Editor','Viewer') NOT NULL DEFAULT 'Editor',
   `status` ENUM('Active','Inactive') NOT NULL DEFAULT 'Active',
+  `permissions_json` TEXT NULL DEFAULT NULL,
   `auth_token` VARCHAR(255) NULL DEFAULT NULL,
   `token_expires_at` TIMESTAMP NULL DEFAULT NULL,
   `last_login_at` TIMESTAMP NULL DEFAULT NULL,

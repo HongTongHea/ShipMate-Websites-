@@ -44,6 +44,25 @@ export const EMPTY_POST = {
   content_text: "",
 };
 
+export function defaultPermissionsForRole(role) {
+  if (role === "Admin") return { create: true, edit: true, delete: true };
+  if (role === "Editor") return { create: true, edit: true, delete: false };
+  return { create: false, edit: false, delete: false };
+}
+
+export function resolveUserPermissions(user) {
+  if (!user) return { create: false, edit: false, delete: false };
+  if (user.role === "Admin") return { create: true, edit: true, delete: true };
+  if (user.permissions && typeof user.permissions === "object") {
+    return {
+      create: Boolean(user.permissions.create),
+      edit: Boolean(user.permissions.edit),
+      delete: Boolean(user.permissions.delete),
+    };
+  }
+  return defaultPermissionsForRole(user.role);
+}
+
 export const EMPTY_USER = {
   full_name: "",
   username: "",
@@ -51,6 +70,7 @@ export const EMPTY_USER = {
   password: "",
   role: "Editor",
   status: "Active",
+  permissions: { create: true, edit: true, delete: false },
 };
 
 export const ACTIVE_TAB_LABELS = {

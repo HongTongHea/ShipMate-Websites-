@@ -4,6 +4,7 @@ import { CATEGORY_LABEL_MAP, prettifyCategorySlug } from './adminConstants';
 export default function LibraryFormDetailModal({
   selectedForm,
   categoryLabelMap = CATEGORY_LABEL_MAP,
+  canEdit = true,
   onClose,
   onEdit,
 }) {
@@ -94,13 +95,15 @@ export default function LibraryFormDetailModal({
                 >
                   Open Official PDF <ExternalIcon />
                 </a>
-                <button
-                  type="button"
-                  className="btn btn-outline btn-sm"
-                  onClick={() => onEdit(selectedForm)}
-                >
-                  <EditIcon /> Edit
-                </button>
+                {canEdit && (
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={() => onEdit(selectedForm)}
+                  >
+                    <EditIcon /> Edit
+                  </button>
+                )}
               </div>
               <button type="button" className="btn btn-outline btn-sm" onClick={onClose}>
                 <CancelIcon /> Close

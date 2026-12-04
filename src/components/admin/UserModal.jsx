@@ -1,4 +1,5 @@
 import { CancelIcon, SaveIcon } from '../Icons';
+import { defaultPermissionsForRole } from './adminConstants';
 
 export default function UserModal({
   open,
@@ -9,6 +10,28 @@ export default function UserModal({
   onClose,
   onSubmit,
 }) {
+  const perms = userState.permissions || defaultPermissionsForRole(userState.role);
+  const isAdminRole = userState.role === 'Admin';
+
+  const handleRoleChange = (nextRole) => {
+    setUserState({
+      ...userState,
+      role: nextRole,
+      permissions: defaultPermissionsForRole(nextRole),
+    });
+  };
+
+  const togglePerm = (key) => {
+    if (isAdminRole) return;
+    setUserState({
+      ...userState,
+      permissions: {
+        ...perms,
+        [key]: !perms[key],
+      },
+    });
+  };
+
   return (
     <div
       className={`modal-backdrop${open ? ' open' : ''}`}
@@ -94,7 +117,7 @@ export default function UserModal({
               <div className="form-grid">
                 <div className="form-group">
                   <label className="form-label" htmlFor="m-u-role">Role</label>
-                  <select id="m-u-role" className="form-control" value={userState.role} onChange={(e) => setUserState({ ...userState, role: e.target.value })}>
+                  <select id="m-u-role" className="form-control" value={userState.role} onChange={(e) => handleRoleChange(e.target.value)}>
                     <option value="Admin">Admin</option>
                     <option value="Editor">Editor</option>
                     <option value="Viewer">Viewer</option>
@@ -107,6 +130,56 @@ export default function UserModal({
                     <option value="Inactive">Inactive</option>
                   </select>
                 </div>
+              </div>
+
+              <div className="form-group" style={{ marginTop: 4 }}>
+                <label className="form-label" style={{ marginBottom: 8 }}>
+                  Role Permissions (Library Forms, Blog Posts, Categories &amp; Inquiries)
+                </label>
+                {isAdminRole ? (
+                  <div className="card-subtle-tile" style={{ fontSize: '0.84rem', color: 'var(--text-muted)' }}>
+                    <strong style={{ color: 'var(--text-heading)' }}>Admin</strong> accounts always have full{' '}
+                    <strong>Create</strong>, <strong>Edit</strong>, <strong>Delete</strong>, Email API, and Database Backup permissions.
+                  </div>
+                ) : (
+                  <div
+                    className="card-subtle-tile"
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+                      gap: 10,
+                      padding: '12px 14px',
+                    }}
+                  >
+                    {[
+                      ['create', 'Create', 'Add new items'],
+                      ['edit', 'Edit', 'Modify items'],
+                      ['delete', 'Delete', 'Remove items'],
+                    ].map(([key, title, desc]) => (
+                      <label
+                        key={key}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'flex-start',
+                          gap: 8,
+                          cursor: 'pointer',
+                          fontSize: '0.84rem',
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={Boolean(perms[key])}
+                          onChange={() => togglePerm(key)}
+                          style={{ marginTop: 3, accentColor: 'var(--green-600)' }}
+                        />
+                        <span>
+                          <strong style={{ display: 'block', color: 'var(--text-heading)' }}>{title}</strong>
+                          <span className="text-muted" style={{ fontSize: '0.73rem' }}>{desc}</span>
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                )}
               </div>
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 22, paddingTop: 16, borderTop: '1px solid var(--border-subtle)' }}>

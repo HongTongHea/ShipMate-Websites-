@@ -26,6 +26,7 @@ import InquiryDetailModal from '../components/admin/InquiryDetailModal';
 import LibraryFormDetailModal from '../components/admin/LibraryFormDetailModal';
 import LibraryFormModal from '../components/admin/LibraryFormModal';
 import LibraryFormsTab from '../components/admin/LibraryFormsTab';
+import LogoutConfirmModal from '../components/admin/LogoutConfirmModal';
 import SettingsTab from '../components/admin/SettingsTab';
 import UserModal from '../components/admin/UserModal';
 import UsersTab from '../components/admin/UsersTab';
@@ -39,6 +40,7 @@ import {
   buildFormsChartData,
   isWithinRange,
   mergeCategories,
+  resolveUserPermissions,
 } from '../components/admin/adminConstants';
 import '../styles/admin.css';
 
@@ -48,6 +50,11 @@ export default function AdminDashboardPage() {
 
   // Auth & Login State
   const [currentUser, setCurrentUser] = useState(() => getStoredAdminUser());
+  const isAdmin = currentUser?.role === 'Admin';
+  const currentPermissions = useMemo(() => resolveUserPermissions(currentUser), [currentUser]);
+  const canCreate = isAdmin || currentPermissions.create;
+  const canEdit = isAdmin || currentPermissions.edit;
+  const canDelete = isAdmin || currentPermissions.delete;
   const [rememberMe, setRememberMe] = useState(() => getRememberedPreference().remember);
   const [loginUser, setLoginUser] = useState(() => getRememberedPreference().username || '');
   const [loginPass, setLoginPass] = useState('');
@@ -139,14 +146,16 @@ export default function AdminDashboardPage() {
   const [userState, setUserState] = useState(EMPTY_USER);
   const [savingUser, setSavingUser] = useState(false);
 
-  // Shared Delete Confirmation Modal State
+  // Shared Delete & Logout Confirmation Modal State
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const [logoutModalOpen, setLogoutModalOpen] = useState(false);
 
   const anyModalOpen =
     formModalOpen ||
     postModalOpen ||
     userModalOpen ||
+    logoutModalOpen ||
     Boolean(categoryModalScope) ||
     Boolean(selectedForm) ||
     Boolean(selectedPost) ||
@@ -159,6 +168,7 @@ export default function AdminDashboardPage() {
         setFormModalOpen(false);
         setPostModalOpen(false);
         setUserModalOpen(false);
+        setLogoutModalOpen(false);
         setCategoryModalScope(null);
         setSelectedForm(null);
         setSelectedPost(null);
@@ -264,7 +274,9 @@ export default function AdminDashboardPage() {
         fetch(apiUrl('/api/categories')).then((r) => r.json()).catch(() => ({ ok: false })),
         adminFetch('/api/users').then((r) => r.json()).catch(() => ({ ok: false, users: [] })),
         adminFetch('/api/inquiries/hazdox').then((r) => r.json()).catch(() => ({ ok: false, inquiries: [] })),
-        adminFetch('/api/settings/email').then((r) => r.json()).catch(() => ({ ok: false })),
+        isAdmin
+          ? adminFetch('/api/settings/email').then((r) => r.json()).catch(() => ({ ok: false }))
+          : fetch(apiUrl('/api/settings/email/public')).then((r) => r.json()).catch(() => ({ ok: false })),
       ]);
       if (fRes.ok && Array.isArray(fRes.forms)) {
         setForms([...fRes.forms].sort((a, b) => Number(b.id) - Number(a.id)));
@@ -290,11 +302,13 @@ export default function AdminDashboardPage() {
               ? 'smtp'
               : 'mailto';
         setEmailSettings((prev) => ({ ...prev, ...eRes.settings, provider: normalizedProvider }));
+      } else if (eRes.ok && eRes.recipient_email) {
+        setEmailSettings((prev) => ({ ...prev, recipient_email: eRes.recipient_email }));
       }
     } finally {
       setLoading(false);
     }
-  }, [adminFetch]);
+  }, [adminFetch, isAdmin]);
 
   useEffect(() => {
     if (currentUser) fetchAll();
@@ -351,13 +365,14 @@ export default function AdminDashboardPage() {
       // Still clear client token even if server is offline
     } finally {
       clearAdminSession({ clearRemember: true });
+      setLogoutModalOpen(false);
       setCurrentUser(null);
       setLoginUser('');
       setLoginPass('');
       setShowLoginPass(false);
       setRememberMe(false);
       setLoginErr('');
-      setLoginSuccess('');
+      setLoginSuccess('You have been signed out successfully.');
       setAuthView('login');
       setLoggingOut(false);
     }
@@ -606,6 +621,10 @@ export default function AdminDashboardPage() {
 
   // ==================== DATABASE BACKUP HANDLER ====================
   const handleBackupDatabase = async () => {
+    if (!isAdmin) {
+      showToast('Only Admin users can back up the database.', true);
+      return;
+    }
     setBackingUpDb(true);
     try {
       const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
@@ -725,6 +744,7 @@ export default function AdminDashboardPage() {
       password: '',
       role: u.role,
       status: u.status,
+      permissions: resolveUserPermissions(u),
     });
     setUserModalOpen(true);
   };
@@ -748,6 +768,10 @@ export default function AdminDashboardPage() {
           ? `Updated user "${data.user.full_name}"`
           : `Created user "${data.user.full_name}"`
       );
+      if (currentUser && data.user?.id === currentUser.id) {
+        updateStoredAdminUser(data.user);
+        setCurrentUser(data.user);
+      }
       setUserModalOpen(false);
       await fetchAll();
     } catch (err) {
@@ -1040,7 +1064,7 @@ export default function AdminDashboardPage() {
         inquiriesCount={inquiries.length}
         usersCount={users.length}
         currentUser={currentUser}
-        handleLogout={handleLogout}
+        handleLogout={() => setLogoutModalOpen(true)}
         loggingOut={loggingOut}
       />
 
@@ -1058,6 +1082,7 @@ export default function AdminDashboardPage() {
         <div className="adm-main">
           {activeTab === 'dashboard' && (
             <DashboardOverviewTab
+              canCreate={canCreate}
               forms={scopedForms}
               posts={scopedPosts}
               inquiries={scopedInquiries}
@@ -1077,6 +1102,10 @@ export default function AdminDashboardPage() {
 
           {activeTab === 'library' && (
             <LibraryFormsTab
+              isAdmin={isAdmin}
+              canCreate={canCreate}
+              canEdit={canEdit}
+              canDelete={canDelete}
               forms={forms}
               filteredForms={filteredForms}
               categoryStats={categoryStats}
@@ -1099,6 +1128,10 @@ export default function AdminDashboardPage() {
 
           {activeTab === 'blog' && (
             <BlogPostsTab
+              isAdmin={isAdmin}
+              canCreate={canCreate}
+              canEdit={canEdit}
+              canDelete={canDelete}
               posts={posts}
               filteredPosts={filteredPosts}
               categories={blogCategories}
@@ -1121,6 +1154,7 @@ export default function AdminDashboardPage() {
 
           {activeTab === 'users' && (
             <UsersTab
+              isAdmin={isAdmin}
               users={users}
               filteredUsers={filteredUsers}
               userRoleFilter={userRoleFilter}
@@ -1135,6 +1169,9 @@ export default function AdminDashboardPage() {
 
           {activeTab === 'inquiries' && (
             <InquiriesTab
+              isAdmin={isAdmin}
+              canEdit={canEdit}
+              canDelete={canDelete}
               inquiries={inquiries}
               filteredInquiries={filteredInquiries}
               emailSettings={emailSettings}
@@ -1155,6 +1192,7 @@ export default function AdminDashboardPage() {
 
           {activeTab === 'settings' && (
             <SettingsTab
+              isAdmin={isAdmin}
               emailSettings={emailSettings}
               setEmailSettings={setEmailSettings}
               inquiriesCount={inquiries.length}
@@ -1178,7 +1216,7 @@ export default function AdminDashboardPage() {
         setFormState={setFormState}
         categories={libraryCategories}
         savingCategory={savingCategory}
-        onAddCategory={handleAddCategory}
+        onAddCategory={canCreate ? handleAddCategory : undefined}
         imgMode={imgMode}
         setImgMode={setImgMode}
         pdfMode={pdfMode}
@@ -1207,7 +1245,7 @@ export default function AdminDashboardPage() {
         setPostState={setPostState}
         categories={blogCategories}
         savingCategory={savingCategory}
-        onAddCategory={handleAddCategory}
+        onAddCategory={canCreate ? handleAddCategory : undefined}
         postImgMode={postImgMode}
         setPostImgMode={setPostImgMode}
         setPostImageFile={setPostImageFile}
@@ -1219,6 +1257,7 @@ export default function AdminDashboardPage() {
       <LibraryFormDetailModal
         selectedForm={selectedForm}
         categoryLabelMap={libraryCategoryLabelMap}
+        canEdit={canEdit}
         onClose={() => setSelectedForm(null)}
         onEdit={(item) => {
           setSelectedForm(null);
@@ -1229,6 +1268,7 @@ export default function AdminDashboardPage() {
       <BlogPostDetailModal
         selectedPost={selectedPost}
         categoryLabelMap={blogCategoryLabelMap}
+        canEdit={canEdit}
         onClose={() => setSelectedPost(null)}
         onEdit={(post) => {
           setSelectedPost(null);
@@ -1244,6 +1284,8 @@ export default function AdminDashboardPage() {
             ? Object.fromEntries(blogCategories.map((c) => [c.value, posts.filter((p) => p.category === c.value).length]))
             : Object.fromEntries(libraryCategories.map((c) => [c.value, forms.filter((f) => f.category === c.value).length]))
         }
+        canCreate={canCreate}
+        canDelete={canDelete}
         savingCategory={savingCategory}
         onClose={() => setCategoryModalScope(null)}
         onAddCategory={handleAddCategory}
@@ -1252,6 +1294,7 @@ export default function AdminDashboardPage() {
 
       <InquiryDetailModal
         selectedInquiry={selectedInquiry}
+        canEdit={canEdit}
         onClose={() => setSelectedInquiry(null)}
         onUpdateStatus={handleUpdateInquiryStatus}
       />
@@ -1261,6 +1304,14 @@ export default function AdminDashboardPage() {
         deleting={deleting}
         onClose={() => setDeleteTarget(null)}
         onConfirm={confirmDelete}
+      />
+
+      <LogoutConfirmModal
+        open={logoutModalOpen}
+        currentUser={currentUser}
+        loggingOut={loggingOut}
+        onClose={() => setLogoutModalOpen(false)}
+        onConfirm={handleLogout}
       />
     </div>
   );

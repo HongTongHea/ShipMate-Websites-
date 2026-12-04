@@ -226,6 +226,54 @@ async function requireAdminAuth(req, res, next) {
   }
 }
 
+function requireAdminRole(req, res, next) {
+  if (req.adminUser?.role !== 'Admin') {
+    return res.status(403).json({ ok: false, error: 'Only Admin users can perform this action.' });
+  }
+  return next();
+}
+
+function defaultPermissionsForRole(role) {
+  if (role === 'Admin') return { create: true, edit: true, delete: true };
+  if (role === 'Editor') return { create: true, edit: true, delete: false };
+  return { create: false, edit: false, delete: false };
+}
+
+function normalizePermissions(role, raw) {
+  if (role === 'Admin') return { create: true, edit: true, delete: true };
+  if (raw && typeof raw === 'object') {
+    return {
+      create: Boolean(raw.create),
+      edit: Boolean(raw.edit),
+      delete: Boolean(raw.delete),
+    };
+  }
+  return defaultPermissionsForRole(role);
+}
+
+function resolveUserPermissions(user) {
+  if (!user) return { create: false, edit: false, delete: false };
+  if (user.role === 'Admin') return { create: true, edit: true, delete: true };
+  if (user.permissions_json) {
+    try {
+      return normalizePermissions(user.role, JSON.parse(user.permissions_json));
+    } catch {
+      // fall through
+    }
+  }
+  return defaultPermissionsForRole(user.role);
+}
+
+function requirePermission(action) {
+  return (req, res, next) => {
+    const perms = resolveUserPermissions(req.adminUser);
+    if (!perms[action]) {
+      return res.status(403).json({ ok: false, error: `You do not have "${action}" permission.` });
+    }
+    return next();
+  };
+}
+
 const SEED_FORMS = [
   ['Ground Bill of Lading', 'ground', 'U.S. DOT 49 CFR Surface', 'https://www.shipmate.com/wp-content/uploads/2020/11/0001-2-scaled.jpg', 'https://www.shipmate.com/forms/dgd_gnd.pdf', 1],
   ['Straight Bill of Lading', 'ground', 'Domestic Highway Freight', 'https://www.shipmate.com/wp-content/uploads/2020/11/straight_bol1024_1.jpg', 'https://www.shipmate.com/forms/straight_bol.pdf', 2],
@@ -334,6 +382,12 @@ async function initDatabase() {
   if (expiresCol.length === 0) {
     await pool.query(
       'ALTER TABLE admin_users ADD COLUMN token_expires_at TIMESTAMP NULL DEFAULT NULL AFTER auth_token'
+    );
+  }
+  const [permsCol] = await pool.query("SHOW COLUMNS FROM admin_users LIKE 'permissions_json'");
+  if (permsCol.length === 0) {
+    await pool.query(
+      'ALTER TABLE admin_users ADD COLUMN permissions_json TEXT NULL DEFAULT NULL AFTER status'
     );
   }
 
@@ -596,6 +650,7 @@ function mapUser(row) {
     email: row.email,
     role: row.role,
     status: row.status,
+    permissions: resolveUserPermissions(row),
     has_active_session: hasActiveSession,
     token_expires_at: row.token_expires_at || null,
     last_login_at: row.last_login_at,
@@ -1206,7 +1261,7 @@ app.get('/api/users', requireAdminAuth, async (req, res) => {
   }
 });
 
-app.post('/api/users', requireAdminAuth, async (req, res) => {
+app.post('/api/users', requireAdminAuth, requireAdminRole, async (req, res) => {
   try {
     const db = await getPool();
     const fullName = String(req.body.full_name || '').trim();
@@ -1215,6 +1270,8 @@ app.post('/api/users', requireAdminAuth, async (req, res) => {
     const password = String(req.body.password || '');
     const role = VALID_ROLES.has(req.body.role) ? req.body.role : 'Editor';
     const status = VALID_STATUSES.has(req.body.status) ? req.body.status : 'Active';
+    const permissions = normalizePermissions(role, req.body.permissions);
+    const permissionsJson = JSON.stringify(permissions);
 
     if (!fullName || !username || !email || password.length < 4) {
       return res.status(400).json({
@@ -1224,8 +1281,8 @@ app.post('/api/users', requireAdminAuth, async (req, res) => {
     }
 
     const [result] = await db.query(
-      'INSERT INTO admin_users (full_name, username, email, password_hash, role, status) VALUES (?, ?, ?, ?, ?, ?)',
-      [fullName, username, email, hashPassword(password), role, status]
+      'INSERT INTO admin_users (full_name, username, email, password_hash, role, status, permissions_json) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      [fullName, username, email, hashPassword(password), role, status, permissionsJson]
     );
     const [[created]] = await db.query('SELECT * FROM admin_users WHERE id = ?', [result.insertId]);
     res.status(201).json({ ok: true, user: mapUser(created) });
@@ -1237,7 +1294,7 @@ app.post('/api/users', requireAdminAuth, async (req, res) => {
   }
 });
 
-app.put('/api/users/:id', requireAdminAuth, async (req, res) => {
+app.put('/api/users/:id', requireAdminAuth, requireAdminRole, async (req, res) => {
   try {
     const db = await getPool();
     const id = Number(req.params.id);
@@ -1249,18 +1306,23 @@ app.put('/api/users/:id', requireAdminAuth, async (req, res) => {
     const email = String(req.body.email ?? existing.email).trim().toLowerCase();
     const role = VALID_ROLES.has(req.body.role) ? req.body.role : existing.role;
     const status = VALID_STATUSES.has(req.body.status) ? req.body.status : existing.status;
+    const permissions = normalizePermissions(
+      role,
+      req.body.permissions !== undefined ? req.body.permissions : resolveUserPermissions({ ...existing, role })
+    );
+    const permissionsJson = JSON.stringify(permissions);
     const newPass = String(req.body.password || '');
     const passwordHash = newPass.length >= 4 ? hashPassword(newPass) : existing.password_hash;
 
     if (status === 'Inactive') {
       await db.query(
-        'UPDATE admin_users SET full_name = ?, username = ?, email = ?, password_hash = ?, role = ?, status = ?, auth_token = NULL, token_expires_at = NULL WHERE id = ?',
-        [fullName, username, email, passwordHash, role, status, id]
+        'UPDATE admin_users SET full_name = ?, username = ?, email = ?, password_hash = ?, role = ?, status = ?, permissions_json = ?, auth_token = NULL, token_expires_at = NULL WHERE id = ?',
+        [fullName, username, email, passwordHash, role, status, permissionsJson, id]
       );
     } else {
       await db.query(
-        'UPDATE admin_users SET full_name = ?, username = ?, email = ?, password_hash = ?, role = ?, status = ? WHERE id = ?',
-        [fullName, username, email, passwordHash, role, status, id]
+        'UPDATE admin_users SET full_name = ?, username = ?, email = ?, password_hash = ?, role = ?, status = ?, permissions_json = ? WHERE id = ?',
+        [fullName, username, email, passwordHash, role, status, permissionsJson, id]
       );
     }
     const [[updated]] = await db.query('SELECT * FROM admin_users WHERE id = ?', [id]);
@@ -1281,7 +1343,7 @@ async function syncAutoIncrement(db, table) {
   }
 }
 
-app.delete('/api/users/:id', requireAdminAuth, async (req, res) => {
+app.delete('/api/users/:id', requireAdminAuth, requireAdminRole, async (req, res) => {
   try {
     const db = await getPool();
     const id = Number(req.params.id);
@@ -1320,7 +1382,7 @@ app.get('/api/categories', async (req, res) => {
   }
 });
 
-app.post('/api/categories', requireAdminAuth, async (req, res) => {
+app.post('/api/categories', requireAdminAuth, requirePermission('create'), async (req, res) => {
   try {
     const db = await getPool();
     const scope = req.body.scope === 'blog' ? 'blog' : req.body.scope === 'library' ? 'library' : '';
@@ -1361,7 +1423,7 @@ app.post('/api/categories', requireAdminAuth, async (req, res) => {
   }
 });
 
-app.delete('/api/categories/:id', requireAdminAuth, async (req, res) => {
+app.delete('/api/categories/:id', requireAdminAuth, requirePermission('delete'), async (req, res) => {
   try {
     const db = await getPool();
     const id = Number(req.params.id);
@@ -1421,6 +1483,7 @@ app.get('/api/library/forms', async (req, res) => {
 app.post(
   '/api/library/forms',
   requireAdminAuth,
+  requirePermission('create'),
   upload.fields([
     { name: 'imageFile', maxCount: 1 },
     { name: 'pdfFile', maxCount: 1 },
@@ -1468,6 +1531,7 @@ app.post(
 app.put(
   '/api/library/forms/:id',
   requireAdminAuth,
+  requirePermission('edit'),
   upload.fields([
     { name: 'imageFile', maxCount: 1 },
     { name: 'pdfFile', maxCount: 1 },
@@ -1513,7 +1577,7 @@ app.put(
   }
 );
 
-app.delete('/api/library/forms/:id', requireAdminAuth, async (req, res) => {
+app.delete('/api/library/forms/:id', requireAdminAuth, requirePermission('delete'), async (req, res) => {
   try {
     const db = await getPool();
     const id = Number(req.params.id);
@@ -1598,7 +1662,7 @@ app.get('/api/blog/posts', async (req, res) => {
   }
 });
 
-app.post('/api/blog/posts', requireAdminAuth, upload.single('imageFile'), async (req, res) => {
+app.post('/api/blog/posts', requireAdminAuth, requirePermission('create'), upload.single('imageFile'), async (req, res) => {
   try {
     const db = await getPool();
     const title = String(req.body.title || '').trim();
@@ -1656,7 +1720,7 @@ app.post('/api/blog/posts', requireAdminAuth, upload.single('imageFile'), async 
   }
 });
 
-app.put('/api/blog/posts/:id', requireAdminAuth, upload.single('imageFile'), async (req, res) => {
+app.put('/api/blog/posts/:id', requireAdminAuth, requirePermission('edit'), upload.single('imageFile'), async (req, res) => {
   try {
     const db = await getPool();
     const id = Number(req.params.id);
@@ -1704,7 +1768,7 @@ app.put('/api/blog/posts/:id', requireAdminAuth, upload.single('imageFile'), asy
   }
 });
 
-app.delete('/api/blog/posts/:id', requireAdminAuth, async (req, res) => {
+app.delete('/api/blog/posts/:id', requireAdminAuth, requirePermission('delete'), async (req, res) => {
   try {
     const db = await getPool();
     const id = Number(req.params.id);
@@ -1776,7 +1840,7 @@ app.get('/api/settings/email/public', async (req, res) => {
   }
 });
 
-app.get('/api/settings/email', requireAdminAuth, async (req, res) => {
+app.get('/api/settings/email', requireAdminAuth, requireAdminRole, async (req, res) => {
   try {
     const db = await getPool();
     const settings = await getEmailSettings(db);
@@ -1786,7 +1850,7 @@ app.get('/api/settings/email', requireAdminAuth, async (req, res) => {
   }
 });
 
-app.put('/api/settings/email', requireAdminAuth, async (req, res) => {
+app.put('/api/settings/email', requireAdminAuth, requireAdminRole, async (req, res) => {
   try {
     const db = await getPool();
     const existing = await getEmailSettings(db);
@@ -1827,7 +1891,7 @@ app.put('/api/settings/email', requireAdminAuth, async (req, res) => {
 });
 
 // Admin endpoint: Send a live test email to verify Gmail SMTP / Resend API inbox delivery
-app.post('/api/settings/email/test', requireAdminAuth, async (req, res) => {
+app.post('/api/settings/email/test', requireAdminAuth, requireAdminRole, async (req, res) => {
   try {
     const db = await getPool();
     const settings = await getEmailSettings(db);
@@ -2200,7 +2264,7 @@ app.get('/api/inquiries/hazdox', requireAdminAuth, async (req, res) => {
   }
 });
 
-app.put('/api/inquiries/hazdox/:id', requireAdminAuth, async (req, res) => {
+app.put('/api/inquiries/hazdox/:id', requireAdminAuth, requirePermission('edit'), async (req, res) => {
   try {
     const db = await getPool();
     const id = Number(req.params.id);
@@ -2216,7 +2280,7 @@ app.put('/api/inquiries/hazdox/:id', requireAdminAuth, async (req, res) => {
   }
 });
 
-app.delete('/api/inquiries/hazdox/:id', requireAdminAuth, async (req, res) => {
+app.delete('/api/inquiries/hazdox/:id', requireAdminAuth, requirePermission('delete'), async (req, res) => {
   try {
     const db = await getPool();
     const id = Number(req.params.id);
@@ -2246,7 +2310,7 @@ function escapeMySqlLiteral(value) {
     .replace(/\0/g, '\\0')}'`;
 }
 
-app.get('/api/database/backup', requireAdminAuth, async (req, res) => {
+app.get('/api/database/backup', requireAdminAuth, requireAdminRole, async (req, res) => {
   try {
     const db = await getPool();
     const tables = ['admin_users', 'categories', 'library_forms', 'blog_posts', 'email_settings', 'hazdox_inquiries'];

@@ -1,7 +1,8 @@
 import { EditIcon, SearchIcon, TrashIcon } from '../Icons';
-import { formatDate, getInitials } from './adminConstants';
+import { formatDate, getInitials, resolveUserPermissions } from './adminConstants';
 
 export default function UsersTab({
+  isAdmin = false,
   users,
   filteredUsers,
   userRoleFilter,
@@ -18,14 +19,16 @@ export default function UsersTab({
         <div>
           <h1>Users</h1>
           <div className="adm-topbar-sub">
-            Manage administrator, editor, and viewer accounts
+            Manage administrator, editor, and viewer accounts &amp; permissions
           </div>
         </div>
-        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-          <button type="button" className="btn btn-primary btn-sm" onClick={onOpenCreateUser}>
-            + Add User
-          </button>
-        </div>
+        {isAdmin && (
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+            <button type="button" className="btn btn-primary btn-sm" onClick={onOpenCreateUser}>
+              + Add User
+            </button>
+          </div>
+        )}
       </div>
 
       <div className="admin-table-wrap">
@@ -54,45 +57,76 @@ export default function UsersTab({
                 <th>ID</th>
                 <th>User</th>
                 <th>Role</th>
+                <th>Permissions</th>
                 <th>Status</th>
                 <th>Last Login</th>
-                <th style={{ textAlign: 'right' }}>Actions</th>
+                {isAdmin && <th style={{ textAlign: 'right' }}>Actions</th>}
               </tr>
             </thead>
             <tbody>
-              {filteredUsers.map((u, idx) => (
-                <tr key={u.id}>
-                  <td className="mono text-muted">#{idx + 1}</td>
-                  <td>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                      <div className="adm-user-avatar" style={{ background: 'var(--navy-800)', width: 36, height: 36, fontSize: '0.78rem' }}>
-                        {getInitials(u.full_name)}
+              {filteredUsers.map((u, idx) => {
+                const perms = resolveUserPermissions(u);
+                const permTags =
+                  u.role === 'Admin'
+                    ? ['Full Access']
+                    : [
+                        perms.create ? 'Create' : null,
+                        perms.edit ? 'Edit' : null,
+                        perms.delete ? 'Delete' : null,
+                      ].filter(Boolean);
+                return (
+                  <tr key={u.id}>
+                    <td className="mono text-muted">#{idx + 1}</td>
+                    <td>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                        <div className="adm-user-avatar" style={{ background: 'var(--navy-800)', width: 36, height: 36, fontSize: '0.78rem' }}>
+                          {getInitials(u.full_name)}
+                        </div>
+                        <div>
+                          <strong style={{ color: 'var(--text-heading)', display: 'block', fontSize: '0.92rem' }}>{u.full_name}</strong>
+                          <span className="mono text-muted" style={{ fontSize: '0.75rem' }}>@{u.username} &bull; {u.email}</span>
+                        </div>
                       </div>
-                      <div>
-                        <strong style={{ color: 'var(--text-heading)', display: 'block', fontSize: '0.92rem' }}>{u.full_name}</strong>
-                        <span className="mono text-muted" style={{ fontSize: '0.75rem' }}>@{u.username} &bull; {u.email}</span>
+                    </td>
+                    <td><span className="adm-pill role-pill">{u.role}</span></td>
+                    <td>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                        {permTags.length === 0 ? (
+                          <span className="adm-pill inactive-pill">View Only</span>
+                        ) : (
+                          permTags.map((tag) => (
+                            <span
+                              key={tag}
+                              className={`adm-pill ${tag === 'Delete' ? 'inactive-pill' : 'active-pill'}`}
+                              style={{ fontSize: '0.72rem' }}
+                            >
+                              {tag}
+                            </span>
+                          ))
+                        )}
                       </div>
-                    </div>
-                  </td>
-                  <td><span className="adm-pill role-pill">{u.role}</span></td>
-                  <td>
-                    <span className={`adm-pill ${u.status === 'Active' ? 'active-pill' : 'inactive-pill'}`}>
-                      {u.status}
-                    </span>
-                  </td>
-                  <td className="mono text-muted" style={{ fontSize: '0.78rem' }}>{formatDate(u.last_login_at)}</td>
-                  <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                    <div style={{ display: 'inline-flex', gap: 8 }}>
-                      <button type="button" className="btn btn-outline btn-sm" onClick={() => onOpenEditUser(u)}>
-                        <EditIcon /> Edit
-                      </button>
-                      <button type="button" className="btn btn-crimson btn-sm" onClick={() => onDeleteUser(u)}>
-                        <TrashIcon /> Delete
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
+                    </td>
+                    <td>
+                      <span className={`adm-pill ${u.status === 'Active' ? 'active-pill' : 'inactive-pill'}`}>
+                        {u.status}
+                      </span>
+                    </td>
+                    <td className="mono text-muted" style={{ fontSize: '0.78rem' }}>{formatDate(u.last_login_at)}</td>
+                    {isAdmin && (
+                      <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                        <div style={{ display: 'inline-flex', gap: 8 }}>
+                          <button type="button" className="btn btn-outline btn-sm" onClick={() => onOpenEditUser(u)}>
+                            <EditIcon /> Edit
+                          </button>
+                          <button type="button" className="btn btn-crimson btn-sm" onClick={() => onDeleteUser(u)}>
+                            <TrashIcon /> Delete
+                          </button>
+                        </div>
+                      </td>
+                    )}
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

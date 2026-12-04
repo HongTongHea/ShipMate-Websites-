@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS admin_users (
   password_hash TEXT NOT NULL,
   role TEXT NOT NULL DEFAULT 'Editor' CHECK (role IN ('Admin', 'Editor', 'Viewer')),
   status TEXT NOT NULL DEFAULT 'Active' CHECK (status IN ('Active', 'Inactive')),
+  permissions_json TEXT DEFAULT NULL,
   auth_token TEXT DEFAULT NULL,
   token_expires_at TEXT DEFAULT NULL,
   last_login_at TEXT DEFAULT NULL,

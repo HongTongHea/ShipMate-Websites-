@@ -3,6 +3,7 @@ import CategoryCurveChart from './CategoryCurveChart';
 import { CATEGORY_LABEL_MAP, prettifyCategorySlug } from './adminConstants';
 
 export default function DashboardOverviewTab({
+  canCreate = true,
   forms,
   posts,
   inquiries,
@@ -113,9 +114,11 @@ export default function DashboardOverviewTab({
               <h3>Library Forms Distribution</h3>
               <p>{chartSubtitle}</p>
             </div>
-            <button type="button" className="btn btn-primary btn-sm" onClick={onOpenCreateFormModal}>
-              + Add Form
-            </button>
+            {canCreate && (
+              <button type="button" className="btn btn-primary btn-sm" onClick={onOpenCreateFormModal}>
+                + Add Form
+              </button>
+            )}
           </div>
           <CategoryCurveChart data={chartData} />
         </div>

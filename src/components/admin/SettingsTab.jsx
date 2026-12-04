@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { ArrowIcon, BackupIcon, ExternalIcon, SaveIcon } from '../Icons';
 
 export default function SettingsTab({
+  isAdmin = false,
   emailSettings,
   setEmailSettings,
   inquiriesCount,
@@ -21,16 +22,21 @@ export default function SettingsTab({
       <div className="adm-topbar">
         <div>
           <h1>Settings</h1>
-          <div className="adm-topbar-sub">Email API routing, database backup &amp; portal shortcuts</div>
+          <div className="adm-topbar-sub">
+            {isAdmin ? 'Email API routing, database backup & portal shortcuts' : 'Portal shortcuts & display preferences'}
+          </div>
         </div>
-        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-          <button type="button" className="btn btn-outline btn-sm" onClick={onBackupDatabase} disabled={backingUpDb}>
-            <BackupIcon /> {backingUpDb ? 'Backing up...' : 'Backup Database'}
-          </button>
-        </div>
+        {isAdmin && (
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+            <button type="button" className="btn btn-outline btn-sm" onClick={onBackupDatabase} disabled={backingUpDb}>
+              <BackupIcon /> {backingUpDb ? 'Backing up...' : 'Backup Database'}
+            </button>
+          </div>
+        )}
       </div>
 
-      <div className="adm-card" style={{ marginBottom: 22 }}>
+      {isAdmin && (
+        <div className="adm-card" style={{ marginBottom: 22 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
           <div>
             <h3 style={{ margin: '0 0 4px' }}>HazDox&trade; Email API &amp; Real Email Redirect</h3>
@@ -124,6 +130,7 @@ export default function SettingsTab({
           </div>
         </form>
       </div>
+      )}
 
       <div className="adm-card">
         <h3>Portal Shortcuts</h3>

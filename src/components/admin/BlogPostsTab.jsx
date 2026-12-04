@@ -2,6 +2,10 @@ import { BackupIcon, EditIcon, EyeIcon, RefreshIcon, SearchIcon, TrashIcon } fro
 import { BLOG_CATEGORY_OPTIONS, BLOG_CAT_MAP, prettifyCategorySlug } from './adminConstants';
 
 export default function BlogPostsTab({
+  isAdmin = false,
+  canCreate = true,
+  canEdit = true,
+  canDelete = true,
   posts,
   filteredPosts,
   categories = BLOG_CATEGORY_OPTIONS,
@@ -30,15 +34,21 @@ export default function BlogPostsTab({
           </div>
         </div>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-          <button type="button" className="btn btn-primary btn-sm" onClick={onOpenCreatePost}>
-            + Add Blog Post
-          </button>
-          <button type="button" className="btn btn-outline btn-sm" onClick={onOpenCategories}>
-            + Category
-          </button>
-          <button type="button" className="btn btn-outline btn-sm" onClick={onBackupDatabase} disabled={backingUpDb}>
-            <BackupIcon /> {backingUpDb ? 'Backing up...' : 'Backup Database'}
-          </button>
+          {canCreate && (
+            <button type="button" className="btn btn-primary btn-sm" onClick={onOpenCreatePost}>
+              + Add Blog Post
+            </button>
+          )}
+          {(canCreate || canDelete) && (
+            <button type="button" className="btn btn-outline btn-sm" onClick={onOpenCategories}>
+              + Category
+            </button>
+          )}
+          {isAdmin && (
+            <button type="button" className="btn btn-outline btn-sm" onClick={onBackupDatabase} disabled={backingUpDb}>
+              <BackupIcon /> {backingUpDb ? 'Backing up...' : 'Backup Database'}
+            </button>
+          )}
           <button type="button" className="btn btn-outline btn-sm" onClick={onRefresh} disabled={loading}>
             <RefreshIcon spinning={loading} /> {loading ? 'Refreshing...' : 'Refresh'}
           </button>
@@ -111,12 +121,16 @@ export default function BlogPostsTab({
                         <button type="button" className="btn btn-outline btn-sm" onClick={() => onViewPost(post)}>
                           <EyeIcon /> View
                         </button>
-                        <button type="button" className="btn btn-outline btn-sm" onClick={() => onOpenEditPost(post)}>
-                          <EditIcon /> Edit
-                        </button>
-                        <button type="button" className="btn btn-crimson btn-sm" onClick={() => onDeletePost(post)}>
-                          <TrashIcon /> Delete
-                        </button>
+                        {canEdit && (
+                          <button type="button" className="btn btn-outline btn-sm" onClick={() => onOpenEditPost(post)}>
+                            <EditIcon /> Edit
+                          </button>
+                        )}
+                        {canDelete && (
+                          <button type="button" className="btn btn-crimson btn-sm" onClick={() => onDeletePost(post)}>
+                            <TrashIcon /> Delete
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>

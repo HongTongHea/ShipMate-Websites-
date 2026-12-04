@@ -1,7 +1,7 @@
 import { CancelIcon, ExternalIcon } from '../Icons';
 import { formatDate } from './adminConstants';
 
-export default function InquiryDetailModal({ selectedInquiry, onClose, onUpdateStatus }) {
+export default function InquiryDetailModal({ selectedInquiry, canEdit = true, onClose, onUpdateStatus }) {
   return (
     <div
       className={`modal-backdrop${selectedInquiry ? ' open' : ''}`}
@@ -83,7 +83,7 @@ export default function InquiryDetailModal({ selectedInquiry, onClose, onUpdateS
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={() => {
-                    if (selectedInquiry.status !== 'Replied') onUpdateStatus(selectedInquiry.id, 'Replied');
+                    if (canEdit && selectedInquiry.status !== 'Replied') onUpdateStatus(selectedInquiry.id, 'Replied');
                   }}
                 >
                   Open Thread in Gmail <ExternalIcon />
@@ -94,7 +94,7 @@ export default function InquiryDetailModal({ selectedInquiry, onClose, onUpdateS
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={() => {
-                    if (selectedInquiry.status !== 'Replied') onUpdateStatus(selectedInquiry.id, 'Replied');
+                    if (canEdit && selectedInquiry.status !== 'Replied') onUpdateStatus(selectedInquiry.id, 'Replied');
                   }}
                 >
                   New Gmail Compose <ExternalIcon />
@@ -103,7 +103,7 @@ export default function InquiryDetailModal({ selectedInquiry, onClose, onUpdateS
                   className="btn btn-outline btn-sm"
                   href={selectedInquiry.reply_mailto_url}
                   onClick={() => {
-                    if (selectedInquiry.status !== 'Replied') onUpdateStatus(selectedInquiry.id, 'Replied');
+                    if (canEdit && selectedInquiry.status !== 'Replied') onUpdateStatus(selectedInquiry.id, 'Replied');
                   }}
                 >
                   Mail App <ExternalIcon />

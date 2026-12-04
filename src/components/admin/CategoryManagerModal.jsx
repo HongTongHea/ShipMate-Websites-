@@ -5,6 +5,8 @@ export default function CategoryManagerModal({
   scope,
   categories,
   countsByCategory,
+  canCreate = true,
+  canDelete = true,
   savingCategory,
   onClose,
   onAddCategory,
@@ -62,7 +64,8 @@ export default function CategoryManagerModal({
           </div>
 
           <div className="modal-body">
-            <form onSubmit={handleSubmit} style={{ marginBottom: 20 }}>
+            {canCreate && (
+              <form onSubmit={handleSubmit} style={{ marginBottom: 20 }}>
               <div className="form-grid" style={{ alignItems: 'end' }}>
                 <div className="form-group" style={{ marginBottom: 0 }}>
                   <label className="form-label" htmlFor="cat-new-label">New Category Name *</label>
@@ -94,7 +97,8 @@ export default function CategoryManagerModal({
                   <SaveIcon /> {savingCategory ? 'Adding...' : 'Add Category'}
                 </button>
               </div>
-            </form>
+              </form>
+            )}
 
             <div style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: 16 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
@@ -109,7 +113,7 @@ export default function CategoryManagerModal({
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 280, overflowY: 'auto' }}>
                 {categories.map((cat) => {
                   const usedCount = countsByCategory[cat.value] || 0;
-                  const canDelete = Boolean(cat.id) && usedCount === 0;
+                  const isDeletable = Boolean(cat.id) && usedCount === 0;
                   return (
                     <div
                       key={cat.value}
@@ -130,21 +134,23 @@ export default function CategoryManagerModal({
                           {cat.value} &bull; {usedCount} {isLibrary ? (usedCount === 1 ? 'form' : 'forms') : (usedCount === 1 ? 'post' : 'posts')}
                         </span>
                       </div>
-                      <button
-                        type="button"
-                        className="btn btn-crimson btn-sm"
-                        disabled={!canDelete || deletingId === cat.id}
-                        title={
-                          !cat.id
-                            ? 'Deploy updated API to delete categories'
-                            : usedCount > 0
-                              ? `Used by ${usedCount} item(s)`
-                              : `Delete ${cat.label}`
-                        }
-                        onClick={() => handleRemove(cat)}
-                      >
-                        <TrashIcon /> {deletingId === cat.id ? 'Deleting...' : 'Delete'}
-                      </button>
+                      {canDelete && (
+                        <button
+                          type="button"
+                          className="btn btn-crimson btn-sm"
+                          disabled={!isDeletable || deletingId === cat.id}
+                          title={
+                            !cat.id
+                              ? 'Deploy updated API to delete categories'
+                              : usedCount > 0
+                                ? `Used by ${usedCount} item(s)`
+                                : `Delete ${cat.label}`
+                          }
+                          onClick={() => handleRemove(cat)}
+                        >
+                          <TrashIcon /> {deletingId === cat.id ? 'Deleting...' : 'Delete'}
+                        </button>
+                      )}
                     </div>
                   );
                 })}

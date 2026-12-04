@@ -5,6 +5,7 @@ import { BLOG_CAT_MAP, prettifyCategorySlug } from './adminConstants';
 export default function BlogPostDetailModal({
   selectedPost,
   categoryLabelMap = BLOG_CAT_MAP,
+  canEdit = true,
   onClose,
   onEdit,
 }) {
@@ -174,13 +175,15 @@ export default function BlogPostDetailModal({
                     Original Source <ExternalIcon />
                   </a>
                 )}
-                <button
-                  type="button"
-                  className="btn btn-outline btn-sm"
-                  onClick={() => onEdit(selectedPost)}
-                >
-                  <EditIcon /> Edit
-                </button>
+                {canEdit && (
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={() => onEdit(selectedPost)}
+                  >
+                    <EditIcon /> Edit
+                  </button>
+                )}
               </div>
               <button type="button" className="btn btn-outline btn-sm" onClick={onClose}>
                 <CancelIcon /> Close

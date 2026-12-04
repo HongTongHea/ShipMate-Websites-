@@ -1,3 +1,4 @@
+import { scryptSync } from 'node:crypto';
 import { REAL_BLOG_POSTS } from '../../src/data/blogData.js';
 
 const VALID_CATEGORIES = new Set(['ground', 'air', 'ocean', 'multimodal', 'international', 'waste']);
@@ -82,7 +83,20 @@ async function hashPassword(password) {
 }
 
 async function verifyPassword(password, stored) {
-  const parts = String(stored || '').split(':');
+  const raw = String(stored || '');
+  const parts = raw.split(':');
+
+  // Legacy MySQL Node scrypt format: "<saltHex>:<64ByteKeyHex>"
+  if (parts.length === 2 && /^[0-9a-f]+$/i.test(parts[0]) && /^[0-9a-f]{128}$/i.test(parts[1])) {
+    try {
+      const derived = scryptSync(String(password), parts[0], 64).toString('hex');
+      return timingSafeEqualHex(parts[1].toLowerCase(), derived.toLowerCase());
+    } catch {
+      return false;
+    }
+  }
+
+  // Native Web Crypto PBKDF2 format: "pbkdf2:<iterations>:<saltHex>:<keyHex>"
   if (parts.length !== 4 || parts[0] !== 'pbkdf2') return false;
   const iterations = Number(parts[1]);
   if (!Number.isFinite(iterations) || iterations < 1000) return false;

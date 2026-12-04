@@ -8,7 +8,8 @@
     "deploy": "wrangler deploy",
     "db:create": "wrangler d1 create shipmate_db",
     "db:init:local": "wrangler d1 execute shipmate_db --local --file=./schema.sql",
-    "db:init:remote": "wrangler d1 execute shipmate_db --remote --file=./schema.sql"
+    "db:init:remote": "wrangler d1 execute shipmate_db --remote --file=./schema.sql",
+    "db:import:remote": "wrangler d1 execute shipmate_db --remote --file=./import-data.sql"
   },
   "devDependencies": {
     "wrangler": "^3.114.0"

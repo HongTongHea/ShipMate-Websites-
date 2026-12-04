@@ -1,6 +1,7 @@
 name = "shipmate-api"
 main = "src/worker.js"
 compatibility_date = "2025-02-01"
+compatibility_flags = ["nodejs_compat"]
 
 [vars]
 ADMIN_USER = "admin"

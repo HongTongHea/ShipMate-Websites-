@@ -635,8 +635,8 @@ export default function AdminDashboardPage() {
       if (!res.ok || !data.ok) throw new Error(data.error || 'Failed to save form.');
       showToast(
         editingFormId
-          ? `Updated "${data.form.title}" in MySQL (shipmate_db.library_forms).`
-          : `Inserted "${data.form.title}" into MySQL (shipmate_db.library_forms).`
+          ? `Updated "${data.form.title}"`
+          : `Added "${data.form.title}"`
       );
       setFormModalOpen(false);
       await fetchAll();
@@ -654,8 +654,8 @@ export default function AdminDashboardPage() {
       if (!res.ok || !data.ok) throw new Error(data.error || 'Seed failed.');
       showToast(
         data.inserted > 0
-          ? `Restored ${data.inserted} default ShipMate forms into MySQL.`
-          : 'All 16 default ShipMate forms are already present in MySQL.'
+          ? `Restored ${data.inserted} default ShipMate forms`
+          : 'All 16 default ShipMate forms are already present'
       );
       await fetchAll();
     } catch (err) {
@@ -727,8 +727,8 @@ export default function AdminDashboardPage() {
       if (!res.ok || !data.ok) throw new Error(data.error || 'Failed to save blog post.');
       showToast(
         editingPostId
-          ? `Updated blog post "${data.post.title}" in MySQL (shipmate_db.blog_posts).`
-          : `Published blog post "${data.post.title}" into MySQL (shipmate_db.blog_posts).`
+          ? `Updated blog post "${data.post.title}"`
+          : `Published blog post "${data.post.title}"`
       );
       setPostModalOpen(false);
       await fetchAll();
@@ -746,8 +746,8 @@ export default function AdminDashboardPage() {
       if (!res.ok || !data.ok) throw new Error(data.error || 'Seed failed.');
       showToast(
         data.inserted > 0
-          ? `Restored ${data.inserted} default ShipMate blog posts into MySQL.`
-          : 'All 9 default ShipMate blog posts are already present in MySQL.'
+          ? `Restored ${data.inserted} default ShipMate blog posts`
+          : 'All 9 default ShipMate blog posts are already present'
       );
       await fetchAll();
     } catch (err) {
@@ -791,8 +791,8 @@ export default function AdminDashboardPage() {
       if (!res.ok || !data.ok) throw new Error(data.error || 'Failed to save user.');
       showToast(
         editingUserId
-          ? `Updated user "${data.user.full_name}" in MySQL (shipmate_db.admin_users).`
-          : `Created user "${data.user.full_name}" in MySQL (shipmate_db.admin_users).`
+          ? `Updated user "${data.user.full_name}"`
+          : `Created user "${data.user.full_name}"`
       );
       setUserModalOpen(false);
       await fetchAll();
@@ -892,12 +892,12 @@ export default function AdminDashboardPage() {
       if (!res.ok || !data.ok) throw new Error(data.error || 'Delete failed.');
       showToast(
         type === 'form'
-          ? `Deleted "${item.title}" from shipmate_db.library_forms.`
+          ? `Deleted "${item.title}"`
           : type === 'post'
-            ? `Deleted blog post "${item.title}" from shipmate_db.blog_posts.`
+            ? `Deleted blog post "${item.title}"`
             : type === 'inquiry'
-              ? `Deleted HazDox inquiry from "${item.full_name}" (shipmate_db.hazdox_inquiries).`
-              : `Deleted user "${item.full_name}" from shipmate_db.admin_users.`
+              ? `Deleted HazDox inquiry from "${item.full_name}"`
+              : `Deleted user "${item.full_name}"`
       );
       if (type === 'inquiry' && selectedInquiry?.id === item.id) setSelectedInquiry(null);
       setDeleteTarget(null);

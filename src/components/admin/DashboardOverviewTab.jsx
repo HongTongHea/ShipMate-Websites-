@@ -1,6 +1,6 @@
 import { ExternalIcon } from '../Icons';
 import CategoryCurveChart from './CategoryCurveChart';
-import { CATEGORY_LABEL_MAP } from './adminConstants';
+import { CATEGORY_LABEL_MAP, prettifyCategorySlug } from './adminConstants';
 
 export default function DashboardOverviewTab({
   forms,
@@ -13,6 +13,7 @@ export default function DashboardOverviewTab({
   newInquiriesCount,
   chartData,
   rankedCategories,
+  categoryLabelMap = CATEGORY_LABEL_MAP,
   roleStats,
   onOpenCreateFormModal,
   onSelectTab,
@@ -218,7 +219,7 @@ export default function DashboardOverviewTab({
                         <strong style={{ color: 'var(--text-heading)', fontSize: '0.88rem', display: 'block' }}>{item.title}</strong>
                         <span className="mono text-muted" style={{ fontSize: '0.74rem' }}>{item.meta}</span>
                       </td>
-                      <td><span className="search-badge">{CATEGORY_LABEL_MAP[item.category]}</span></td>
+                      <td><span className="search-badge">{categoryLabelMap[item.category] || prettifyCategorySlug(item.category)}</span></td>
                       <td>
                         <a href={item.pdf} target="_blank" rel="noopener noreferrer" className="text-green" style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontWeight: 600, fontSize: '0.82rem' }}>
                           PDF <ExternalIcon />

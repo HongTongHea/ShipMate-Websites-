@@ -123,11 +123,51 @@ function formatShortDay(date) {
   return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
-export function buildFormsChartData(forms, rangePill) {
+export function prettifyCategorySlug(slug) {
+  return String(slug || "")
+    .split("-")
+    .filter(Boolean)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(" ");
+}
+
+export function mergeCategories(defaults, apiList = [], records = []) {
+  const byValue = new Map();
+  const base = Array.isArray(apiList) && apiList.length > 0 ? apiList : defaults;
+  base.forEach((c) => {
+    const val = c.value || c.slug;
+    if (!val) return;
+    byValue.set(val, {
+      id: c.id ?? null,
+      scope: c.scope || "",
+      value: val,
+      label: c.label || prettifyCategorySlug(val),
+      short:
+        c.short ||
+        c.short_label ||
+        (c.label || prettifyCategorySlug(val)).split(/[\s/]+/)[0].slice(0, 12),
+    });
+  });
+  (records || []).forEach((rec) => {
+    const val = rec?.category;
+    if (!val || byValue.has(val)) return;
+    const label = rec.categoryLabel || rec.category_label || prettifyCategorySlug(val);
+    byValue.set(val, {
+      id: null,
+      scope: "",
+      value: val,
+      label,
+      short: label.split(/[\s/]+/)[0].slice(0, 12),
+    });
+  });
+  return Array.from(byValue.values());
+}
+
+export function buildFormsChartData(forms, rangePill, libraryCategories = CATEGORY_OPTIONS) {
   if (rangePill === "all") {
-    return CATEGORY_OPTIONS.map((c) => ({
+    return libraryCategories.map((c) => ({
       value: c.value,
-      short: c.short,
+      short: c.short || c.label.slice(0, 10),
       label: c.label,
       count: forms.filter((f) => f.category === c.value).length,
     }));

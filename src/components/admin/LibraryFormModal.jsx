@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { CancelIcon, SaveIcon } from '../Icons';
 import { CATEGORY_OPTIONS } from './adminConstants';
 
@@ -6,6 +7,9 @@ export default function LibraryFormModal({
   editingFormId,
   formState,
   setFormState,
+  categories = CATEGORY_OPTIONS,
+  savingCategory = false,
+  onAddCategory,
   imgMode,
   setImgMode,
   pdfMode,
@@ -16,6 +20,18 @@ export default function LibraryFormModal({
   onClose,
   onSubmit,
 }) {
+  const [addingCat, setAddingCat] = useState(false);
+  const [newCatName, setNewCatName] = useState('');
+
+  const handleQuickAddCategory = async () => {
+    if (!newCatName.trim() || !onAddCategory) return;
+    const created = await onAddCategory('library', newCatName.trim());
+    if (created) {
+      setFormState((prev) => ({ ...prev, category: created.value }));
+      setNewCatName('');
+      setAddingCat(false);
+    }
+  };
   return (
     <div
       className={`modal-backdrop${open ? ' open' : ''}`}
@@ -57,15 +73,53 @@ export default function LibraryFormModal({
 
               <div className="form-grid">
                 <div className="form-group">
-                  <label className="form-label" htmlFor="m-lf-cat">Category *</label>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                    <label className="form-label" htmlFor="m-lf-cat">Category *</label>
+                    {onAddCategory && (
+                      <button
+                        type="button"
+                        className="adm-link-btn"
+                        style={{ fontSize: '0.76rem', marginBottom: 6 }}
+                        onClick={() => setAddingCat((v) => !v)}
+                      >
+                        {addingCat ? 'Cancel' : '+ New Category'}
+                      </button>
+                    )}
+                  </div>
                   <select
                     id="m-lf-cat"
                     className="form-control"
                     value={formState.category}
                     onChange={(e) => setFormState({ ...formState, category: e.target.value })}
                   >
-                    {CATEGORY_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                    {categories.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                   </select>
+                  {addingCat && (
+                    <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
+                      <input
+                        className="form-control"
+                        type="text"
+                        placeholder="e.g. Rail / FRA"
+                        value={newCatName}
+                        onChange={(e) => setNewCatName(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleQuickAddCategory();
+                          }
+                        }}
+                        style={{ height: 36, fontSize: '0.84rem' }}
+                      />
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        disabled={savingCategory || !newCatName.trim()}
+                        onClick={handleQuickAddCategory}
+                      >
+                        {savingCategory ? '...' : 'Add'}
+                      </button>
+                    </div>
+                  )}
                 </div>
                 <div className="form-group">
                   <label className="form-label" htmlFor="m-lf-order">Sort Order</label>

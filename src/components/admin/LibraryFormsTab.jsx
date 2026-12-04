@@ -1,10 +1,11 @@
 import { BackupIcon, EditIcon, ExternalIcon, EyeIcon, RefreshIcon, SearchIcon, TrashIcon } from '../Icons';
-import { CATEGORY_LABEL_MAP } from './adminConstants';
+import { CATEGORY_LABEL_MAP, prettifyCategorySlug } from './adminConstants';
 
 export default function LibraryFormsTab({
   forms,
   filteredForms,
   categoryStats,
+  categoryLabelMap = CATEGORY_LABEL_MAP,
   formFilterCat,
   setFormFilterCat,
   formSearch,
@@ -12,6 +13,7 @@ export default function LibraryFormsTab({
   loading,
   backingUpDb,
   onOpenCreateForm,
+  onOpenCategories,
   onViewForm,
   onOpenEditForm,
   onDeleteForm,
@@ -30,6 +32,9 @@ export default function LibraryFormsTab({
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
           <button type="button" className="btn btn-primary btn-sm" onClick={onOpenCreateForm}>
             + Add Sample Form
+          </button>
+          <button type="button" className="btn btn-outline btn-sm" onClick={onOpenCategories}>
+            + Category
           </button>
           <button type="button" className="btn btn-outline btn-sm" onClick={onBackupDatabase} disabled={backingUpDb}>
             <BackupIcon /> {backingUpDb ? 'Backing up...' : 'Backup Database'}
@@ -91,7 +96,7 @@ export default function LibraryFormsTab({
                         </div>
                       </div>
                     </td>
-                    <td><span className="search-badge">{CATEGORY_LABEL_MAP[item.category]}</span></td>
+                    <td><span className="search-badge">{categoryLabelMap[item.category] || prettifyCategorySlug(item.category)}</span></td>
                     <td className="mono text-muted">{item.sort_order}</td>
                     <td>
                       <a href={item.pdf} target="_blank" rel="noopener noreferrer" className="text-green" style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontWeight: 600, fontSize: '0.84rem' }}>

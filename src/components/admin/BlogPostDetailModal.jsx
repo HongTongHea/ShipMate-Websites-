@@ -1,8 +1,16 @@
 import { Link } from 'react-router-dom';
 import { CancelIcon, EditIcon, ExternalIcon } from '../Icons';
-import { BLOG_CAT_MAP } from './adminConstants';
+import { BLOG_CAT_MAP, prettifyCategorySlug } from './adminConstants';
 
-export default function BlogPostDetailModal({ selectedPost, onClose, onEdit }) {
+export default function BlogPostDetailModal({
+  selectedPost,
+  categoryLabelMap = BLOG_CAT_MAP,
+  onClose,
+  onEdit,
+}) {
+  const catLabel = selectedPost
+    ? selectedPost.categoryLabel || categoryLabelMap[selectedPost.category] || prettifyCategorySlug(selectedPost.category)
+    : '';
   return (
     <div
       className={`modal-backdrop${selectedPost ? ' open' : ''}`}
@@ -16,7 +24,7 @@ export default function BlogPostDetailModal({ selectedPost, onClose, onEdit }) {
           <div className="modal-head">
             <div>
               <span className="mono text-green" style={{ fontSize: '0.74rem', display: 'block', marginBottom: 4 }}>
-                BLOG POST #{selectedPost.id} &bull; {selectedPost.categoryLabel || BLOG_CAT_MAP[selectedPost.category] || selectedPost.category} &bull; {selectedPost.date || selectedPost.published_date} &bull; By {selectedPost.author}
+                BLOG POST #{selectedPost.id} &bull; {catLabel} &bull; {selectedPost.date || selectedPost.published_date} &bull; By {selectedPost.author}
               </span>
               <h3 style={{ margin: 0, fontSize: '1.25rem' }}>{selectedPost.title}</h3>
             </div>
@@ -59,7 +67,7 @@ export default function BlogPostDetailModal({ selectedPost, onClose, onEdit }) {
               <span><strong>Read Time:</strong> {selectedPost.readTime || selectedPost.read_time || '4 min read'}</span>
               <span>
                 <strong>Category:</strong>{' '}
-                <span className="search-badge">{selectedPost.categoryLabel || BLOG_CAT_MAP[selectedPost.category]}</span>
+                <span className="search-badge">{catLabel}</span>
               </span>
             </div>
 

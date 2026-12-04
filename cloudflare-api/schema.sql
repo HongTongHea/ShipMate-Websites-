@@ -25,7 +25,7 @@ CREATE INDEX IF NOT EXISTS idx_admin_users_auth_token ON admin_users (auth_token
 CREATE TABLE IF NOT EXISTS library_forms (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   title TEXT NOT NULL,
-  category TEXT NOT NULL DEFAULT 'ground' CHECK (category IN ('ground', 'air', 'ocean', 'multimodal', 'international', 'waste')),
+  category TEXT NOT NULL DEFAULT 'ground',
   meta TEXT NOT NULL,
   image_url TEXT NOT NULL,
   pdf_url TEXT NOT NULL,
@@ -43,7 +43,7 @@ CREATE TABLE IF NOT EXISTS blog_posts (
   title TEXT NOT NULL,
   published_date TEXT NOT NULL,
   author TEXT NOT NULL,
-  category TEXT NOT NULL DEFAULT 'regulations' CHECK (category IN ('regulations', 'accident-history', 'e-learning', 'covid-19', 'company-values')),
+  category TEXT NOT NULL DEFAULT 'regulations',
   category_label TEXT NOT NULL,
   read_time TEXT NOT NULL DEFAULT '4 min read',
   image_url TEXT NOT NULL,
@@ -117,3 +117,16 @@ CREATE TABLE IF NOT EXISTS uploaded_files (
   size_bytes INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+-- 8. Custom Categories for Library Forms & Blog Posts
+CREATE TABLE IF NOT EXISTS categories (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  scope TEXT NOT NULL CHECK (scope IN ('library', 'blog')),
+  slug TEXT NOT NULL,
+  label TEXT NOT NULL,
+  short_label TEXT NOT NULL DEFAULT '',
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (scope, slug)
+);
+CREATE INDEX IF NOT EXISTS idx_categories_scope ON categories (scope);

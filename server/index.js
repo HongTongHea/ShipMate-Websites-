@@ -25,14 +25,62 @@ const DB_CONFIG = {
 const DEFAULT_ADMIN_USER = process.env.ADMIN_USER || 'admin';
 const DEFAULT_ADMIN_PASS = process.env.ADMIN_PASS || 'shipmate2026';
 
-const VALID_CATEGORIES = new Set(['ground', 'air', 'ocean', 'multimodal', 'international', 'waste']);
-const VALID_BLOG_CATEGORIES = {
-  regulations: 'Regulations',
-  'accident-history': 'Accident History',
-  'e-learning': 'E-Learning',
-  'covid-19': 'Covid-19',
-  'company-values': 'Company Values',
-};
+const DEFAULT_LIBRARY_CATEGORIES = [
+  ['ground', 'Ground / 49 CFR', 'Ground', 1],
+  ['air', 'Air / IATA', 'Air', 2],
+  ['ocean', 'Ocean / IMO', 'Ocean', 3],
+  ['multimodal', 'Multimodal / DOD', 'Multi', 4],
+  ['international', 'International & Customs', 'Intl', 5],
+  ['waste', 'Waste Manifests', 'Waste', 6],
+];
+const DEFAULT_BLOG_CATEGORIES = [
+  ['regulations', 'Regulations', 'Regulations', 1],
+  ['accident-history', 'Accident History', 'Accident', 2],
+  ['e-learning', 'E-Learning', 'E-Learning', 3],
+  ['covid-19', 'Covid-19', 'Covid-19', 4],
+  ['company-values', 'Company Values', 'Values', 5],
+];
+const VALID_BLOG_CATEGORIES = Object.fromEntries(DEFAULT_BLOG_CATEGORIES.map(([slug, label]) => [slug, label]));
+
+function normalizeCategorySlug(raw) {
+  return String(raw || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 80);
+}
+
+function prettifyCategorySlug(slug) {
+  return String(slug || '')
+    .split('-')
+    .filter(Boolean)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(' ');
+}
+
+function mapCategory(row) {
+  return {
+    id: row.id,
+    scope: row.scope,
+    value: row.slug,
+    slug: row.slug,
+    label: row.label,
+    short: row.short_label || row.label.slice(0, 12),
+    short_label: row.short_label || row.label.slice(0, 12),
+    sort_order: row.sort_order ?? 0,
+    created_at: row.created_at,
+  };
+}
+
+async function resolveBlogCategoryLabel(db, slug, providedLabel = '') {
+  if (providedLabel && String(providedLabel).trim()) return String(providedLabel).trim();
+  const [[row]] = await db.query(
+    "SELECT label FROM categories WHERE scope = 'blog' AND slug = ? LIMIT 1",
+    [slug]
+  );
+  return row?.label || VALID_BLOG_CATEGORIES[slug] || prettifyCategorySlug(slug) || 'General';
+}
 const VALID_ROLES = new Set(['Admin', 'Editor', 'Viewer']);
 const VALID_STATUSES = new Set(['Active', 'Inactive']);
 const VALID_INQUIRY_STATUSES = new Set(['New', 'Reviewed', 'Replied']);
@@ -293,7 +341,7 @@ async function initDatabase() {
     CREATE TABLE IF NOT EXISTS library_forms (
       id INT UNSIGNED NOT NULL AUTO_INCREMENT,
       title VARCHAR(255) NOT NULL,
-      category ENUM('ground','air','ocean','multimodal','international','waste') NOT NULL DEFAULT 'ground',
+      category VARCHAR(80) NOT NULL DEFAULT 'ground',
       meta VARCHAR(255) NOT NULL,
       image_url TEXT NOT NULL,
       pdf_url TEXT NOT NULL,
@@ -313,7 +361,7 @@ async function initDatabase() {
       title VARCHAR(255) NOT NULL,
       published_date VARCHAR(80) NOT NULL,
       author VARCHAR(100) NOT NULL,
-      category ENUM('regulations','accident-history','e-learning','covid-19','company-values') NOT NULL DEFAULT 'regulations',
+      category VARCHAR(80) NOT NULL DEFAULT 'regulations',
       category_label VARCHAR(80) NOT NULL,
       read_time VARCHAR(40) NOT NULL DEFAULT '4 min read',
       image_url TEXT NOT NULL,
@@ -468,8 +516,48 @@ async function initDatabase() {
     console.log(`Seeded ${blogRows.length} real ShipMate blog posts into ${DB_CONFIG.database}.blog_posts`);
   }
 
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS categories (
+      id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+      scope ENUM('library','blog') NOT NULL,
+      slug VARCHAR(80) NOT NULL,
+      label VARCHAR(120) NOT NULL,
+      short_label VARCHAR(40) NOT NULL DEFAULT '',
+      sort_order INT NOT NULL DEFAULT 0,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (id),
+      UNIQUE KEY uniq_scope_slug (scope, slug),
+      KEY idx_cat_scope (scope)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `);
+
+  // Migrate existing ENUM category columns to VARCHAR(80) so custom categories are supported
+  try {
+    await pool.query("ALTER TABLE library_forms MODIFY COLUMN category VARCHAR(80) NOT NULL DEFAULT 'ground'");
+  } catch {
+    // ignore if already migrated
+  }
+  try {
+    await pool.query("ALTER TABLE blog_posts MODIFY COLUMN category VARCHAR(80) NOT NULL DEFAULT 'regulations'");
+  } catch {
+    // ignore if already migrated
+  }
+
+  const [[{ catCount }]] = await pool.query('SELECT COUNT(*) AS catCount FROM categories');
+  if (catCount === 0) {
+    const seedCats = [
+      ...DEFAULT_LIBRARY_CATEGORIES.map(([slug, label, shortLabel, order]) => ['library', slug, label, shortLabel, order]),
+      ...DEFAULT_BLOG_CATEGORIES.map(([slug, label, shortLabel, order]) => ['blog', slug, label, shortLabel, order]),
+    ];
+    await pool.query(
+      'INSERT IGNORE INTO categories (scope, slug, label, short_label, sort_order) VALUES ?',
+      [seedCats]
+    );
+  }
+
   // Keep MySQL AUTO_INCREMENT aligned to MAX(id) + 1 on startup
   await syncAutoIncrement(pool, 'admin_users');
+  await syncAutoIncrement(pool, 'categories');
   await syncAutoIncrement(pool, 'library_forms');
   await syncAutoIncrement(pool, 'blog_posts');
   await syncAutoIncrement(pool, 'hazdox_inquiries');
@@ -1210,6 +1298,93 @@ app.delete('/api/users/:id', requireAdminAuth, async (req, res) => {
   }
 });
 
+// ==================== CATEGORIES CRUD (shipmate_db.categories) ====================
+
+app.get('/api/categories', async (req, res) => {
+  try {
+    const db = await getPool();
+    const { scope } = req.query;
+    const [rows] =
+      scope === 'library' || scope === 'blog'
+        ? await db.query('SELECT * FROM categories WHERE scope = ? ORDER BY id DESC', [scope])
+        : await db.query('SELECT * FROM categories ORDER BY scope ASC, id DESC');
+    const mapped = rows.map(mapCategory);
+    res.json({
+      ok: true,
+      categories: mapped,
+      library: mapped.filter((c) => c.scope === 'library'),
+      blog: mapped.filter((c) => c.scope === 'blog'),
+    });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+app.post('/api/categories', requireAdminAuth, async (req, res) => {
+  try {
+    const db = await getPool();
+    const scope = req.body.scope === 'blog' ? 'blog' : req.body.scope === 'library' ? 'library' : '';
+    const label = String(req.body.label || '').trim();
+    const slug = normalizeCategorySlug(req.body.slug || label);
+    const shortLabel =
+      String(req.body.short_label || req.body.short || '').trim() || label.split(/[\s/]+/)[0].slice(0, 12);
+
+    if (!scope) {
+      return res.status(400).json({ ok: false, error: 'Category scope must be "library" or "blog".' });
+    }
+    if (!label || !slug) {
+      return res.status(400).json({ ok: false, error: 'Category name is required.' });
+    }
+
+    const [[existing]] = await db.query(
+      'SELECT * FROM categories WHERE scope = ? AND slug = ? LIMIT 1',
+      [scope, slug]
+    );
+    if (existing) {
+      return res.status(409).json({ ok: false, error: `Category "${existing.label}" already exists.` });
+    }
+
+    const [[maxRow]] = await db.query(
+      'SELECT COALESCE(MAX(sort_order), 0) AS max_order FROM categories WHERE scope = ?',
+      [scope]
+    );
+    const nextOrder = Number(maxRow?.max_order || 0) + 1;
+
+    const [result] = await db.query(
+      'INSERT INTO categories (scope, slug, label, short_label, sort_order) VALUES (?, ?, ?, ?, ?)',
+      [scope, slug, label, shortLabel, nextOrder]
+    );
+    const [[created]] = await db.query('SELECT * FROM categories WHERE id = ?', [result.insertId]);
+    res.status(201).json({ ok: true, category: mapCategory(created) });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+app.delete('/api/categories/:id', requireAdminAuth, async (req, res) => {
+  try {
+    const db = await getPool();
+    const id = Number(req.params.id);
+    const [[existing]] = await db.query('SELECT * FROM categories WHERE id = ?', [id]);
+    if (!existing) return res.status(404).json({ ok: false, error: 'Category not found.' });
+
+    const usageTable = existing.scope === 'library' ? 'library_forms' : 'blog_posts';
+    const [[usedRow]] = await db.query(`SELECT COUNT(*) AS cnt FROM ${usageTable} WHERE category = ?`, [existing.slug]);
+    if (Number(usedRow?.cnt || 0) > 0) {
+      return res.status(400).json({
+        ok: false,
+        error: `Cannot delete "${existing.label}" while ${usedRow.cnt} item(s) still use it.`,
+      });
+    }
+
+    await db.query('DELETE FROM categories WHERE id = ?', [id]);
+    await syncAutoIncrement(db, 'categories');
+    res.json({ ok: true, deletedId: id });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
 // ==================== LIBRARY FORMS CRUD (shipmate_db.library_forms) ====================
 
 app.get('/api/library/forms', async (req, res) => {
@@ -1219,9 +1394,12 @@ app.get('/api/library/forms', async (req, res) => {
     const clauses = [];
     const params = [];
 
-    if (category && category !== 'all' && VALID_CATEGORIES.has(String(category))) {
-      clauses.push('category = ?');
-      params.push(String(category));
+    if (category && category !== 'all') {
+      const cleanCat = normalizeCategorySlug(category);
+      if (cleanCat) {
+        clauses.push('category = ?');
+        params.push(cleanCat);
+      }
     }
     if (search && String(search).trim()) {
       clauses.push('(title LIKE ? OR meta LIKE ?)');
@@ -1251,7 +1429,7 @@ app.post(
     try {
       const db = await getPool();
       const title = String(req.body.title || '').trim();
-      const category = String(req.body.category || 'ground').trim();
+      const category = normalizeCategorySlug(req.body.category || 'ground');
       const meta = String(req.body.meta || '').trim();
       const sortOrder = Number.isFinite(Number(req.body.sort_order)) ? Number(req.body.sort_order) : 0;
 
@@ -1268,8 +1446,8 @@ app.post(
       if (!title || !meta) {
         return res.status(400).json({ ok: false, error: 'Title and regulatory subtitle (meta) are required.' });
       }
-      if (!VALID_CATEGORIES.has(category)) {
-        return res.status(400).json({ ok: false, error: 'Invalid form category.' });
+      if (!category) {
+        return res.status(400).json({ ok: false, error: 'Valid form category is required.' });
       }
       if (!imageUrl || !pdfUrl) {
         return res.status(400).json({ ok: false, error: 'Both preview image (file or URL) and PDF (file or URL) are required.' });
@@ -1302,7 +1480,7 @@ app.put(
       if (!existing) return res.status(404).json({ ok: false, error: 'Form not found.' });
 
       const title = String(req.body.title ?? existing.title).trim();
-      const category = String(req.body.category ?? existing.category).trim();
+      const category = normalizeCategorySlug(req.body.category ?? existing.category);
       const meta = String(req.body.meta ?? existing.meta).trim();
       const sortOrder =
         req.body.sort_order !== undefined && req.body.sort_order !== ''
@@ -1319,7 +1497,7 @@ app.put(
         ? `/uploads/pdfs/${uploadedPdf.filename}`
         : String(req.body.pdf_url || existing.pdf_url).trim();
 
-      if (!title || !meta || !VALID_CATEGORIES.has(category)) {
+      if (!title || !meta || !category) {
         return res.status(400).json({ ok: false, error: 'Valid title, category, and subtitle are required.' });
       }
 
@@ -1400,9 +1578,12 @@ app.get('/api/blog/posts', async (req, res) => {
     const { category, search } = req.query;
     const clauses = [];
     const params = [];
-    if (category && category !== 'all' && VALID_BLOG_CATEGORIES[String(category)]) {
-      clauses.push('category = ?');
-      params.push(String(category));
+    if (category && category !== 'all') {
+      const cleanCat = normalizeCategorySlug(category);
+      if (cleanCat) {
+        clauses.push('category = ?');
+        params.push(cleanCat);
+      }
     }
     if (search && String(search).trim()) {
       clauses.push('(title LIKE ? OR excerpt LIKE ? OR author LIKE ?)');
@@ -1426,8 +1607,8 @@ app.post('/api/blog/posts', requireAdminAuth, upload.single('imageFile'), async 
       req.body.published_date ||
         new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
     ).trim();
-    const category = VALID_BLOG_CATEGORIES[req.body.category] ? req.body.category : 'regulations';
-    const categoryLabel = VALID_BLOG_CATEGORIES[category];
+    const category = normalizeCategorySlug(req.body.category) || 'regulations';
+    const categoryLabel = await resolveBlogCategoryLabel(db, category, req.body.category_label);
     const readTime = String(req.body.read_time || '4 min read').trim();
     const excerpt = sanitizeHtml(String(req.body.excerpt || '').trim());
     const sourceUrl = String(req.body.source_url || '').trim();
@@ -1485,8 +1666,8 @@ app.put('/api/blog/posts/:id', requireAdminAuth, upload.single('imageFile'), asy
     const title = String(req.body.title ?? existing.title).trim();
     const author = String(req.body.author ?? existing.author).trim();
     const publishedDate = String(req.body.published_date ?? existing.published_date).trim();
-    const category = VALID_BLOG_CATEGORIES[req.body.category] ? req.body.category : existing.category;
-    const categoryLabel = VALID_BLOG_CATEGORIES[category];
+    const category = normalizeCategorySlug(req.body.category) || existing.category;
+    const categoryLabel = await resolveBlogCategoryLabel(db, category, req.body.category_label);
     const readTime = String(req.body.read_time ?? existing.read_time).trim();
     const excerpt = sanitizeHtml(String(req.body.excerpt ?? existing.excerpt).trim());
     const sourceUrl = String(req.body.source_url ?? existing.source_url ?? '').trim();
@@ -2068,7 +2249,7 @@ function escapeMySqlLiteral(value) {
 app.get('/api/database/backup', requireAdminAuth, async (req, res) => {
   try {
     const db = await getPool();
-    const tables = ['admin_users', 'library_forms', 'blog_posts', 'email_settings', 'hazdox_inquiries'];
+    const tables = ['admin_users', 'categories', 'library_forms', 'blog_posts', 'email_settings', 'hazdox_inquiries'];
     const now = new Date();
     const stamp = now.toISOString().replace(/[:.]/g, '-').slice(0, 19);
     const filename = `shipmate_db_backup_${stamp}.sql`;

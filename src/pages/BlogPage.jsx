@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { IMAGES } from '../data/shipmateData';
 import { REAL_BLOG_POSTS } from '../data/blogData';
-import { ArrowIcon, ExternalIcon, SearchIcon } from '../components/Icons';
+import { BLOG_CATEGORY_OPTIONS, mergeCategories } from '../components/admin/adminConstants';
+import { ArrowIcon, SearchIcon } from '../components/Icons';
 import Reveal from '../components/Reveal';
 import useDocumentTitle from '../hooks/useDocumentTitle';
 import { apiUrl } from '../utils/api';
@@ -10,52 +11,38 @@ import { apiUrl } from '../utils/api';
 export default function BlogPage() {
   useDocumentTitle('ShipMate Blog — Dangerous Goods Training & Consulting');
   const [posts, setPosts] = useState(REAL_BLOG_POSTS);
+  const [apiCategories, setApiCategories] = useState([]);
   const [cat, setCat] = useState('all');
   const [query, setQuery] = useState('');
-  const [activePost, setActivePost] = useState(null);
 
-  // Load live Blog Posts from MySQL API (gracefully falls back to REAL_BLOG_POSTS if offline)
+  // Load live Blog Posts & Categories from API (gracefully falls back to REAL_BLOG_POSTS if offline)
   useEffect(() => {
     let mounted = true;
-    fetch(apiUrl('/api/blog/posts'))
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (mounted && data?.ok && Array.isArray(data.posts) && data.posts.length > 0) {
-          setPosts([...data.posts].sort((a, b) => Number(b.id) - Number(a.id)));
-        }
-      })
-      .catch(() => { });
+    Promise.all([
+      fetch(apiUrl('/api/blog/posts')).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+      fetch(apiUrl('/api/categories?scope=blog')).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+    ]).then(([postsData, catsData]) => {
+      if (!mounted) return;
+      if (postsData?.ok && Array.isArray(postsData.posts) && postsData.posts.length > 0) {
+        setPosts([...postsData.posts].sort((a, b) => Number(b.id) - Number(a.id)));
+      }
+      if (catsData?.ok && Array.isArray(catsData.blog)) {
+        setApiCategories([...catsData.blog].sort((a, b) => Number(b.id) - Number(a.id)));
+      }
+    });
     return () => {
       mounted = false;
     };
   }, []);
 
-  useEffect(() => {
-    const onKey = (e) => {
-      if (e.key === 'Escape') setActivePost(null);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
-
-  useEffect(() => {
-    document.body.style.overflow = activePost ? 'hidden' : '';
-    return () => {
-      document.body.style.overflow = '';
-    };
-  }, [activePost]);
-
   const filters = useMemo(() => {
+    const merged = mergeCategories(BLOG_CATEGORY_OPTIONS, apiCategories, posts);
     const count = (c) => posts.filter((p) => p.category === c).length;
     return [
       ['all', `All Posts (${posts.length})`],
-      ['regulations', `Regulations (${count('regulations')})`],
-      ['accident-history', `Accident History (${count('accident-history')})`],
-      ['e-learning', `E-Learning (${count('e-learning')})`],
-      ['covid-19', `Covid-19 (${count('covid-19')})`],
-      ['company-values', `Company Values (${count('company-values')})`],
+      ...merged.map((c) => [c.value, `${c.label} (${count(c.value)})`]),
     ];
-  }, [posts]);
+  }, [posts, apiCategories]);
 
   const visiblePosts = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -190,14 +177,12 @@ export default function BlogPage() {
                       style={{ fontSize: '0.9rem' }}
                       dangerouslySetInnerHTML={{ __html: post.excerpt || '' }}
                     />
-                    <button
+                    <Link
                       className="card-footer-link"
-                      type="button"
-                      onClick={() => setActivePost(post)}
-                      style={{ background: 'none', border: 'none', paddingLeft: 0, cursor: 'pointer' }}
+                      to={`/blog/${post.slug || post.id}`}
                     >
-                      Read Full Article <ArrowIcon />
-                    </button>
+                      View Full Blog <ArrowIcon />
+                    </Link>
                   </div>
                 </article>
               ))}
@@ -205,154 +190,6 @@ export default function BlogPage() {
           )}
         </div>
       </section>
-
-      {/* Editorial Article Reader Modal */}
-      <div
-        className={`modal-backdrop${activePost ? ' open' : ''}`}
-        role="dialog"
-        aria-modal="true"
-        aria-label="Article Reader"
-        onClick={(e) => {
-          if (e.target === e.currentTarget) setActivePost(null);
-        }}
-      >
-        {activePost && (
-          <div className="modal-dialog modal-lg">
-            <div className="modal-head">
-              <div>
-                <span className="mono text-green" style={{ fontSize: '0.76rem', display: 'block', marginBottom: 4 }}>
-                  {activePost.categoryLabel} &bull; {activePost.date} &bull; By {activePost.author}
-                </span>
-                <h3 style={{ margin: 0, fontSize: '1.3rem' }}>{activePost.title}</h3>
-              </div>
-              <button
-                className="icon-btn"
-                type="button"
-                onClick={() => setActivePost(null)}
-                aria-label="Close article"
-              >
-                &times;
-              </button>
-            </div>
-
-            <div className="modal-body" style={{ lineHeight: 1.75 }}>
-              <div
-                style={{
-                  borderRadius: 'var(--radius-md)',
-                  overflow: 'hidden',
-                  marginBottom: 22,
-                  border: '1px solid var(--border-subtle)',
-                  background: activePost.imgContain ? '#FFFFFF' : 'var(--bg-subtle)',
-                  padding: activePost.imgContain ? 20 : 0,
-                  maxHeight: 320,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <img
-                  src={activePost.img}
-                  alt={activePost.imgAlt || activePost.title}
-                  style={{
-                    maxHeight: 280,
-                    width: activePost.imgContain ? 'auto' : '100%',
-                    objectFit: activePost.imgContain ? 'contain' : 'cover',
-                  }}
-                />
-              </div>
-
-              {(activePost.blocks || []).map((block, idx) => {
-                if (block.type === 'html') {
-                  return <div key={idx} className="rich-content" dangerouslySetInnerHTML={{ __html: block.html || '' }} />;
-                }
-                if (block.type === 'meta') {
-                  return (
-                    <p key={idx} className="mono text-muted" style={{ fontSize: '0.8rem', marginBottom: 16 }}>
-                      {block.text}
-                    </p>
-                  );
-                }
-                if (block.type === 'h4') {
-                  return (
-                    <h4 key={idx} style={{ marginTop: 22, marginBottom: 10 }}>
-                      {block.text}
-                    </h4>
-                  );
-                }
-                if (block.type === 'ul') {
-                  return (
-                    <ul key={idx} className="check-list" style={{ marginTop: 10, marginBottom: 18 }}>
-                      {(block.items || []).map((item, i) => (
-                        <li key={i} style={{ fontWeight: 400 }}>
-                          <span className="check-icon">&bull;</span>
-                          <span>{item}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  );
-                }
-                if (block.type === 'img') {
-                  return (
-                    <div
-                      key={idx}
-                      style={{
-                        margin: '20px 0',
-                        padding: 14,
-                        borderRadius: 'var(--radius-md)',
-                        background: '#FFFFFF',
-                        border: '1px solid var(--border-subtle)',
-                        display: 'inline-block',
-                        maxWidth: '100%',
-                      }}
-                    >
-                      <img
-                        src={block.src}
-                        alt={block.alt}
-                        style={{ maxWidth: block.maxWidth || '100%', height: 'auto', margin: '0 auto' }}
-                      />
-                    </div>
-                  );
-                }
-                return <p key={idx}>{block.text}</p>;
-              })}
-
-              <div
-                style={{
-                  marginTop: 26,
-                  paddingTop: 18,
-                  borderTop: '1px solid var(--border-subtle)',
-                  display: 'flex',
-                  flexWrap: 'wrap',
-                  gap: 10,
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                }}
-              >
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
-                  {(activePost.links || []).map((lnk) => (
-                    <a
-                      key={lnk.url}
-                      className="btn btn-outline btn-sm"
-                      href={lnk.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      {lnk.label} <ExternalIcon />
-                    </a>
-                  ))}
-                </div>
-                <Link
-                  className="btn btn-primary btn-sm"
-                  to={`/blog/${activePost.slug || activePost.id}`}
-                  onClick={() => setActivePost(null)}
-                >
-                  View Full Blog <ArrowIcon />
-                </Link>
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
     </>
   );
 }

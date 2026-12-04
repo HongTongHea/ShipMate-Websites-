@@ -63,7 +63,7 @@ export default function BlogPostPage() {
   return (
     <>
       {/* Full Article Hero */}
-      <section className="page-hero">
+      <section className="page-hero blog-post-hero">
         <div
           className="page-hero-bg"
           style={{ backgroundImage: `url('${post.img}')`, opacity: 0.25 }}
@@ -87,34 +87,23 @@ export default function BlogPostPage() {
       </section>
 
       {/* Full Editorial Content */}
-      <section className="section">
+      <section className="section blog-post-section">
         <div className="container" style={{ maxWidth: 880 }}>
-          <div style={{ marginBottom: 24 }}>
+          <div style={{ marginBottom: 20 }}>
             <Link className="btn btn-outline btn-sm" to="/blog">
               &larr; Back to ShipMate Blog
             </Link>
           </div>
 
-          <article className="card" style={{ padding: '36px 40px' }}>
+          <article className="card blog-article-card">
             {/* Featured Image */}
             <div
-              style={{
-                borderRadius: 'var(--radius-lg)',
-                overflow: 'hidden',
-                marginBottom: 28,
-                border: '1px solid var(--border-subtle)',
-                background: post.imgContain ? '#FFFFFF' : 'var(--bg-subtle)',
-                padding: post.imgContain ? 28 : 0,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
+              className={`blog-article-hero-img${post.imgContain ? ' is-contain' : ''}`}
             >
               <img
                 src={post.img}
                 alt={post.imgAlt || post.title}
                 style={{
-                  maxHeight: 420,
                   width: post.imgContain ? 'auto' : '100%',
                   objectFit: post.imgContain ? 'contain' : 'cover',
                 }}
@@ -122,7 +111,7 @@ export default function BlogPostPage() {
             </div>
 
             {/* Article Blocks */}
-            <div style={{ fontSize: '1.03rem', lineHeight: 1.8 }}>
+            <div className="blog-article-body">
               {(post.blocks || []).map((block, idx) => {
                 if (block.type === 'html') {
                   return <div key={idx} className="rich-content" dangerouslySetInnerHTML={{ __html: block.html || '' }} />;
@@ -191,16 +180,17 @@ export default function BlogPostPage() {
                 <span className="mono text-muted" style={{ fontSize: '0.76rem', display: 'block', marginBottom: 12 }}>
                   REFERENCED RESOURCES
                 </span>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+                <div className="blog-article-resources">
                   {post.links.map((lnk) => (
                     <a
                       key={lnk.url}
-                      className="btn btn-outline btn-sm"
+                      className="btn btn-outline btn-sm blog-resource-btn"
                       href={lnk.url}
                       target="_blank"
                       rel="noopener noreferrer"
                     >
-                      {lnk.label} <ExternalIcon />
+                      <span>{lnk.label}</span>
+                      <ExternalIcon />
                     </a>
                   ))}
                 </div>
@@ -208,18 +198,7 @@ export default function BlogPostPage() {
             )}
 
             {/* Footer CTA inside Article */}
-            <div
-              style={{
-                marginTop: 32,
-                paddingTop: 22,
-                borderTop: '1px solid var(--border-subtle)',
-                display: 'flex',
-                flexWrap: 'wrap',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 14,
-              }}
-            >
+            <div className="blog-article-footer">
               <Link className="btn btn-outline" to="/blog">
                 &larr; All Blog Articles
               </Link>

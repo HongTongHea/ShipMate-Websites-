@@ -2659,6 +2659,39 @@ html[data-theme="dark"] .admin-toast.error::before {
 /* Rich HTML Content Rendering (Blog Excerpts & Full Articles) */
 .rich-content {
   display: flow-root;
+  max-width: 100%;
+  overflow-wrap: break-word;
+  word-wrap: break-word;
+}
+.rich-content *,
+.rich-content section,
+.rich-content div,
+.rich-content p,
+.rich-content figure,
+.rich-content table,
+.rich-content iframe,
+.rich-content video {
+  max-width: 100% !important;
+  min-width: 0 !important;
+  box-sizing: border-box;
+}
+.rich-content [class*="elementor-"] {
+  display: block !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  padding-left: 0 !important;
+  padding-right: 0 !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+}
+.rich-content img {
+  max-width: 100% !important;
+  height: auto !important;
+}
+.rich-content a {
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 .rich-content h1 { font-size: 1.55rem; margin: 1.1rem 0 0.55rem; }
 .rich-content h2 { font-size: 1.32rem; margin: 1.0rem 0 0.5rem; }
@@ -2667,8 +2700,8 @@ html[data-theme="dark"] .admin-toast.error::before {
 .rich-content p:last-child { margin-bottom: 0; }
 .rich-content ul,
 .rich-content ol {
-  margin: 0.45rem 0 0.95rem;
-  padding-left: 1.5rem;
+  margin: 0.45rem 0 0.95rem !important;
+  padding-left: 1.35rem !important;
 }
 .rich-content ul { list-style: disc; }
 .rich-content ol { list-style: decimal; }
@@ -2677,6 +2710,78 @@ html[data-theme="dark"] .admin-toast.error::before {
   margin: 0.6rem 0 0.9rem;
   padding-left: 1rem;
   border-left: 3px solid var(--border-strong);
+}
+
+html[data-theme="dark"] .rich-content [style*="rgb(61, 68, 89)"],
+html[data-theme="dark"] .rich-content [style*="rgb(34, 34, 34)"],
+html[data-theme="dark"] .rich-content [style*="rgb(0, 0, 0)"] {
+  color: var(--text-body) !important;
+}
+
+/* Full Blog Article Page Layout & Mobile Responsive Polish */
+.blog-article-card {
+  padding: 36px 40px;
+  overflow: hidden;
+  max-width: 100%;
+}
+
+.blog-article-hero-img {
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  margin-bottom: 28px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.blog-article-hero-img.is-contain {
+  background: #FFFFFF;
+  padding: 28px;
+}
+
+.blog-article-hero-img img {
+  max-height: 420px;
+  max-width: 100%;
+  height: auto;
+  display: block;
+}
+
+.blog-article-body {
+  font-size: 1.03rem;
+  line-height: 1.8;
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+.blog-article-resources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.blog-resource-btn {
+  max-width: 100%;
+  white-space: normal;
+  text-align: left;
+  line-height: 1.35;
+}
+
+.blog-resource-btn span {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+.blog-article-footer {
+  margin-top: 32px;
+  padding-top: 22px;
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
 }
 
 /* Word-Style Inline / Wrapped Images inside Rich Content */
@@ -3269,5 +3374,69 @@ html[data-theme="dark"] .admin-toast.error::before {
 
   .rte-hint {
     display: none;
+  }
+
+  .blog-post-section {
+    padding-top: 28px;
+    padding-bottom: 44px;
+  }
+
+  .blog-article-card {
+    padding: 20px 16px;
+    border-radius: var(--radius-lg);
+  }
+
+  .blog-article-hero-img {
+    margin-bottom: 20px;
+    border-radius: var(--radius-md);
+  }
+
+  .blog-article-hero-img.is-contain {
+    padding: 16px;
+  }
+
+  .blog-article-hero-img img {
+    max-height: 240px;
+  }
+
+  .blog-article-body {
+    font-size: 0.95rem;
+    line-height: 1.72;
+  }
+
+  .blog-article-body h3,
+  .blog-article-body .rich-content h1,
+  .blog-article-body .rich-content h2,
+  .blog-article-body .rich-content h3,
+  .blog-article-body .rich-content h4 {
+    font-size: 1.15rem !important;
+    line-height: 1.35 !important;
+  }
+
+  .blog-article-resources {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .blog-resource-btn {
+    width: 100%;
+    justify-content: space-between;
+    padding: 10px 14px;
+    font-size: 0.84rem;
+    gap: 10px;
+  }
+
+  .blog-article-footer {
+    flex-direction: column;
+    align-items: stretch;
+    margin-top: 24px;
+    padding-top: 18px;
+    gap: 10px;
+  }
+
+  .blog-article-footer .btn {
+    width: 100%;
+    justify-content: center;
   }
 }

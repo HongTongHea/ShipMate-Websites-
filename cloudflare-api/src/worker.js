@@ -1,14 +1,62 @@
 import { scryptSync } from 'node:crypto';
 import { REAL_BLOG_POSTS } from '../../src/data/blogData.js';
 
-const VALID_CATEGORIES = new Set(['ground', 'air', 'ocean', 'multimodal', 'international', 'waste']);
-const VALID_BLOG_CATEGORIES = {
-  regulations: 'Regulations',
-  'accident-history': 'Accident History',
-  'e-learning': 'E-Learning',
-  'covid-19': 'Covid-19',
-  'company-values': 'Company Values',
-};
+const DEFAULT_LIBRARY_CATEGORIES = [
+  ['ground', 'Ground / 49 CFR', 'Ground', 1],
+  ['air', 'Air / IATA', 'Air', 2],
+  ['ocean', 'Ocean / IMO', 'Ocean', 3],
+  ['multimodal', 'Multimodal / DOD', 'Multi', 4],
+  ['international', 'International & Customs', 'Intl', 5],
+  ['waste', 'Waste Manifests', 'Waste', 6],
+];
+const DEFAULT_BLOG_CATEGORIES = [
+  ['regulations', 'Regulations', 'Regulations', 1],
+  ['accident-history', 'Accident History', 'Accident', 2],
+  ['e-learning', 'E-Learning', 'E-Learning', 3],
+  ['covid-19', 'Covid-19', 'Covid-19', 4],
+  ['company-values', 'Company Values', 'Values', 5],
+];
+const VALID_BLOG_CATEGORIES = Object.fromEntries(DEFAULT_BLOG_CATEGORIES.map(([slug, label]) => [slug, label]));
+
+function normalizeCategorySlug(raw) {
+  return String(raw || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 80);
+}
+
+function prettifyCategorySlug(slug) {
+  return String(slug || '')
+    .split('-')
+    .filter(Boolean)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(' ');
+}
+
+function mapCategory(row) {
+  return {
+    id: row.id,
+    scope: row.scope,
+    value: row.slug,
+    slug: row.slug,
+    label: row.label,
+    short: row.short_label || row.label.slice(0, 12),
+    short_label: row.short_label || row.label.slice(0, 12),
+    sort_order: row.sort_order ?? 0,
+    created_at: row.created_at,
+  };
+}
+
+async function resolveBlogCategoryLabel(db, slug, providedLabel = '') {
+  if (providedLabel && String(providedLabel).trim()) return String(providedLabel).trim();
+  const row = await db
+    .prepare("SELECT label FROM categories WHERE scope = 'blog' AND slug = ? LIMIT 1")
+    .bind(slug)
+    .first();
+  return row?.label || VALID_BLOG_CATEGORIES[slug] || prettifyCategorySlug(slug) || 'General';
+}
 const VALID_ROLES = new Set(['Admin', 'Editor', 'Viewer']);
 const VALID_STATUSES = new Set(['Active', 'Inactive']);
 const VALID_INQUIRY_STATUSES = new Set(['New', 'Reviewed', 'Replied']);
@@ -591,6 +639,101 @@ async function ensureSeeded(env) {
           );
       })
     );
+  }
+
+  // Ensure categories table exists & seed defaults
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS categories (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        scope TEXT NOT NULL CHECK (scope IN ('library', 'blog')),
+        slug TEXT NOT NULL,
+        label TEXT NOT NULL,
+        short_label TEXT NOT NULL DEFAULT '',
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        UNIQUE (scope, slug)
+      )`
+    )
+    .run();
+  await db.prepare('CREATE INDEX IF NOT EXISTS idx_categories_scope ON categories (scope)').run();
+
+  const catCountRow = await db.prepare('SELECT COUNT(*) AS cnt FROM categories').first();
+  if (!catCountRow || Number(catCountRow.cnt) === 0) {
+    await db.batch([
+      ...DEFAULT_LIBRARY_CATEGORIES.map(([slug, label, shortLabel, order]) =>
+        db
+          .prepare(
+            "INSERT OR IGNORE INTO categories (scope, slug, label, short_label, sort_order) VALUES ('library', ?, ?, ?, ?)"
+          )
+          .bind(slug, label, shortLabel, order)
+      ),
+      ...DEFAULT_BLOG_CATEGORIES.map(([slug, label, shortLabel, order]) =>
+        db
+          .prepare(
+            "INSERT OR IGNORE INTO categories (scope, slug, label, short_label, sort_order) VALUES ('blog', ?, ?, ?, ?)"
+          )
+          .bind(slug, label, shortLabel, order)
+      ),
+    ]);
+  }
+
+  // Auto-migrate legacy CHECK (category IN ...) constraints on library_forms & blog_posts so custom categories work
+  const lfSchema = await db
+    .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'library_forms'")
+    .first();
+  if (lfSchema?.sql && /CHECK\s*\(\s*category\s+IN/i.test(lfSchema.sql)) {
+    await db.batch([
+      db.prepare(`CREATE TABLE library_forms_new (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT NOT NULL,
+        category TEXT NOT NULL DEFAULT 'ground',
+        meta TEXT NOT NULL,
+        image_url TEXT NOT NULL,
+        pdf_url TEXT NOT NULL,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+      )`),
+      db.prepare(`INSERT INTO library_forms_new (id, title, category, meta, image_url, pdf_url, sort_order, created_at, updated_at)
+        SELECT id, title, category, meta, image_url, pdf_url, sort_order, created_at, updated_at FROM library_forms`),
+      db.prepare('DROP TABLE library_forms'),
+      db.prepare('ALTER TABLE library_forms_new RENAME TO library_forms'),
+      db.prepare('CREATE INDEX IF NOT EXISTS idx_library_forms_category ON library_forms (category)'),
+      db.prepare('CREATE INDEX IF NOT EXISTS idx_library_forms_sort_order ON library_forms (sort_order)'),
+    ]);
+  }
+
+  const bpSchema = await db
+    .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'blog_posts'")
+    .first();
+  if (bpSchema?.sql && /CHECK\s*\(\s*category\s+IN/i.test(bpSchema.sql)) {
+    await db.batch([
+      db.prepare(`CREATE TABLE blog_posts_new (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        slug TEXT NOT NULL UNIQUE,
+        title TEXT NOT NULL,
+        published_date TEXT NOT NULL,
+        author TEXT NOT NULL,
+        category TEXT NOT NULL DEFAULT 'regulations',
+        category_label TEXT NOT NULL,
+        read_time TEXT NOT NULL DEFAULT '4 min read',
+        image_url TEXT NOT NULL,
+        image_alt TEXT NOT NULL DEFAULT '',
+        img_contain INTEGER NOT NULL DEFAULT 0,
+        source_url TEXT DEFAULT '',
+        excerpt TEXT NOT NULL,
+        blocks_json TEXT NOT NULL,
+        links_json TEXT DEFAULT '[]',
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+      )`),
+      db.prepare(`INSERT INTO blog_posts_new (id, slug, title, published_date, author, category, category_label, read_time, image_url, image_alt, img_contain, source_url, excerpt, blocks_json, links_json, created_at, updated_at)
+        SELECT id, slug, title, published_date, author, category, category_label, read_time, image_url, image_alt, img_contain, source_url, excerpt, blocks_json, links_json, created_at, updated_at FROM blog_posts`),
+      db.prepare('DROP TABLE blog_posts'),
+      db.prepare('ALTER TABLE blog_posts_new RENAME TO blog_posts'),
+      db.prepare('CREATE INDEX IF NOT EXISTS idx_blog_posts_category ON blog_posts (category)'),
+    ]);
   }
 
   seededIsolate = true;
@@ -1197,15 +1340,112 @@ export default {
       }
 
       // -------------------- LIBRARY FORMS CRUD --------------------
+      // -------------------- CATEGORIES CRUD --------------------
+      if (pathname === '/api/categories') {
+        if (method === 'GET') {
+          const scope = url.searchParams.get('scope');
+          const rows =
+            scope === 'library' || scope === 'blog'
+              ? (
+                  await db
+                    .prepare('SELECT * FROM categories WHERE scope = ? ORDER BY id DESC')
+                    .bind(scope)
+                    .all()
+                ).results
+              : (await db.prepare('SELECT * FROM categories ORDER BY scope ASC, id DESC').all()).results;
+          const mapped = rows.map(mapCategory);
+          return jsonResponse(
+            {
+              ok: true,
+              categories: mapped,
+              library: mapped.filter((c) => c.scope === 'library'),
+              blog: mapped.filter((c) => c.scope === 'blog'),
+            },
+            200,
+            corsHeaders
+          );
+        }
+
+        if (method === 'POST') {
+          const auth = await requireAdminAuth(request, env, corsHeaders);
+          if (auth.error) return auth.error;
+          const body = await readJsonBody(request);
+          const scope = body.scope === 'blog' ? 'blog' : body.scope === 'library' ? 'library' : '';
+          const label = String(body.label || '').trim();
+          const slug = normalizeCategorySlug(body.slug || label);
+          const shortLabel = String(body.short_label || body.short || '').trim() || label.split(/[\s/]+/)[0].slice(0, 12);
+
+          if (!scope) {
+            return jsonResponse({ ok: false, error: 'Category scope must be "library" or "blog".' }, 400, corsHeaders);
+          }
+          if (!label || !slug) {
+            return jsonResponse({ ok: false, error: 'Category name is required.' }, 400, corsHeaders);
+          }
+
+          const existing = await db
+            .prepare('SELECT * FROM categories WHERE scope = ? AND slug = ? LIMIT 1')
+            .bind(scope, slug)
+            .first();
+          if (existing) {
+            return jsonResponse({ ok: false, error: `Category "${existing.label}" already exists.` }, 409, corsHeaders);
+          }
+
+          const maxRow = await db
+            .prepare('SELECT COALESCE(MAX(sort_order), 0) AS max_order FROM categories WHERE scope = ?')
+            .bind(scope)
+            .first();
+          const nextOrder = Number(maxRow?.max_order || 0) + 1;
+
+          const res = await db
+            .prepare('INSERT INTO categories (scope, slug, label, short_label, sort_order) VALUES (?, ?, ?, ?, ?)')
+            .bind(scope, slug, label, shortLabel, nextOrder)
+            .run();
+          const created = await db.prepare('SELECT * FROM categories WHERE id = ?').bind(res.meta.last_row_id).first();
+          return jsonResponse({ ok: true, category: mapCategory(created) }, 201, corsHeaders);
+        }
+      }
+
+      const categoryIdMatch = pathname.match(/^\/api\/categories\/(\d+)$/);
+      if (categoryIdMatch && method === 'DELETE') {
+        const auth = await requireAdminAuth(request, env, corsHeaders);
+        if (auth.error) return auth.error;
+        const id = Number(categoryIdMatch[1]);
+        const existing = await db.prepare('SELECT * FROM categories WHERE id = ?').bind(id).first();
+        if (!existing) return jsonResponse({ ok: false, error: 'Category not found.' }, 404, corsHeaders);
+
+        const usageTable = existing.scope === 'library' ? 'library_forms' : 'blog_posts';
+        const usedRow = await db
+          .prepare(`SELECT COUNT(*) AS cnt FROM ${usageTable} WHERE category = ?`)
+          .bind(existing.slug)
+          .first();
+        if (Number(usedRow?.cnt || 0) > 0) {
+          return jsonResponse(
+            {
+              ok: false,
+              error: `Cannot delete "${existing.label}" while ${usedRow.cnt} item(s) still use it.`,
+            },
+            400,
+            corsHeaders
+          );
+        }
+
+        await db.prepare('DELETE FROM categories WHERE id = ?').bind(id).run();
+        return jsonResponse({ ok: true, deletedId: id }, 200, corsHeaders);
+      }
+
+      // -------------------- LIBRARY FORMS CRUD --------------------
       if (pathname === '/api/library/forms') {
         if (method === 'GET') {
           const category = url.searchParams.get('category');
           const search = url.searchParams.get('search');
           const clauses = [];
           const params = [];
-          if (category && category !== 'all' && VALID_CATEGORIES.has(category)) {
-            clauses.push('category = ?');
-            params.push(category);
+          if (category && category !== 'all') {
+            const cleanCat = normalizeCategorySlug(category);
+            if (cleanCat) {
+              clauses.push('category = ?');
+              params.push(cleanCat);
+            }
           }
           if (search && search.trim()) {
             clauses.push('(title LIKE ? OR meta LIKE ?)');
@@ -1258,11 +1498,12 @@ export default {
             pdfUrl = String(body.pdf_url || '').trim();
           }
 
+          category = normalizeCategorySlug(category);
           if (!title || !meta) {
             return jsonResponse({ ok: false, error: 'Title and regulatory subtitle (meta) are required.' }, 400, corsHeaders);
           }
-          if (!VALID_CATEGORIES.has(category)) {
-            return jsonResponse({ ok: false, error: 'Invalid form category.' }, 400, corsHeaders);
+          if (!category) {
+            return jsonResponse({ ok: false, error: 'Valid form category is required.' }, 400, corsHeaders);
           }
           if (!imageUrl || !pdfUrl) {
             return jsonResponse({ ok: false, error: 'Both preview image (file or URL) and PDF (file or URL) are required.' }, 400, corsHeaders);
@@ -1341,7 +1582,8 @@ export default {
             pdfUrl = String(body.pdf_url || existing.pdf_url).trim();
           }
 
-          if (!title || !meta || !VALID_CATEGORIES.has(category)) {
+          category = normalizeCategorySlug(category);
+          if (!title || !meta || !category) {
             return jsonResponse({ ok: false, error: 'Valid title, category, and subtitle are required.' }, 400, corsHeaders);
           }
 
@@ -1398,9 +1640,12 @@ export default {
           const search = url.searchParams.get('search');
           const clauses = [];
           const params = [];
-          if (category && category !== 'all' && VALID_BLOG_CATEGORIES[category]) {
-            clauses.push('category = ?');
-            params.push(category);
+          if (category && category !== 'all') {
+            const cleanCat = normalizeCategorySlug(category);
+            if (cleanCat) {
+              clauses.push('category = ?');
+              params.push(cleanCat);
+            }
           }
           if (search && search.trim()) {
             clauses.push('(title LIKE ? OR excerpt LIKE ? OR author LIKE ?)');
@@ -1430,8 +1675,8 @@ export default {
               new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
           ).trim();
           const rawCat = String(readVal('category') || '');
-          const category = VALID_BLOG_CATEGORIES[rawCat] ? rawCat : 'regulations';
-          const categoryLabel = VALID_BLOG_CATEGORIES[category];
+          const category = normalizeCategorySlug(rawCat) || 'regulations';
+          const categoryLabel = await resolveBlogCategoryLabel(db, category, readVal('category_label'));
           const readTime = String(readVal('read_time') || '4 min read').trim();
           const excerpt = sanitizeHtml(String(readVal('excerpt') || '').trim());
           const sourceUrl = String(readVal('source_url') || '').trim();
@@ -1542,8 +1787,8 @@ export default {
           const author = String(readVal('author') ?? existing.author).trim();
           const publishedDate = String(readVal('published_date') ?? existing.published_date).trim();
           const rawCat = String(readVal('category') || '');
-          const category = VALID_BLOG_CATEGORIES[rawCat] ? rawCat : existing.category;
-          const categoryLabel = VALID_BLOG_CATEGORIES[category];
+          const category = normalizeCategorySlug(rawCat) || existing.category;
+          const categoryLabel = await resolveBlogCategoryLabel(db, category, readVal('category_label'));
           const readTime = String(readVal('read_time') ?? existing.read_time).trim();
           const excerpt = sanitizeHtml(String(readVal('excerpt') ?? existing.excerpt).trim());
           const sourceUrl = String(readVal('source_url') ?? existing.source_url ?? '').trim();
@@ -1918,7 +2163,7 @@ export default {
           return `'${str.replace(/'/g, "''")}'`;
         };
 
-        const tables = ['admin_users', 'library_forms', 'blog_posts', 'email_settings', 'hazdox_inquiries'];
+        const tables = ['admin_users', 'categories', 'library_forms', 'blog_posts', 'email_settings', 'hazdox_inquiries'];
         const now = new Date();
         const stamp = now.toISOString().replace(/[:.]/g, '-').slice(0, 19);
         const filename = `shipmate_db_backup_${stamp}.sql`;

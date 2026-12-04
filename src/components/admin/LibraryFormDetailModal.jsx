@@ -1,7 +1,15 @@
 import { CancelIcon, EditIcon, ExternalIcon } from '../Icons';
-import { CATEGORY_LABEL_MAP } from './adminConstants';
+import { CATEGORY_LABEL_MAP, prettifyCategorySlug } from './adminConstants';
 
-export default function LibraryFormDetailModal({ selectedForm, onClose, onEdit }) {
+export default function LibraryFormDetailModal({
+  selectedForm,
+  categoryLabelMap = CATEGORY_LABEL_MAP,
+  onClose,
+  onEdit,
+}) {
+  const catLabel = selectedForm
+    ? categoryLabelMap[selectedForm.category] || prettifyCategorySlug(selectedForm.category)
+    : '';
   return (
     <div
       className={`modal-backdrop${selectedForm ? ' open' : ''}`}
@@ -15,7 +23,7 @@ export default function LibraryFormDetailModal({ selectedForm, onClose, onEdit }
           <div className="modal-head">
             <div>
               <span className="mono text-green" style={{ fontSize: '0.74rem', display: 'block', marginBottom: 2 }}>
-                LIBRARY DOCUMENT #{selectedForm.id} &bull; {CATEGORY_LABEL_MAP[selectedForm.category] || selectedForm.category}
+                LIBRARY DOCUMENT #{selectedForm.id} &bull; {catLabel}
               </span>
               <h3 style={{ margin: 0, fontSize: '1.2rem' }}>{selectedForm.title}</h3>
             </div>
@@ -54,7 +62,7 @@ export default function LibraryFormDetailModal({ selectedForm, onClose, onEdit }
             <div className="card-subtle-tile" style={{ marginBottom: 20, display: 'flex', flexDirection: 'column', gap: 8, fontSize: '0.88rem' }}>
               <div>
                 <strong>Category:</strong>{' '}
-                <span className="search-badge">{CATEGORY_LABEL_MAP[selectedForm.category] || selectedForm.category}</span>
+                <span className="search-badge">{catLabel}</span>
               </div>
               <div>
                 <strong>Regulatory Subtitle:</strong> {selectedForm.meta}

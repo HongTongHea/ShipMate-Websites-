@@ -1,9 +1,11 @@
 import { BackupIcon, EditIcon, EyeIcon, RefreshIcon, SearchIcon, TrashIcon } from '../Icons';
-import { BLOG_CATEGORY_OPTIONS, BLOG_CAT_MAP } from './adminConstants';
+import { BLOG_CATEGORY_OPTIONS, BLOG_CAT_MAP, prettifyCategorySlug } from './adminConstants';
 
 export default function BlogPostsTab({
   posts,
   filteredPosts,
+  categories = BLOG_CATEGORY_OPTIONS,
+  categoryLabelMap = BLOG_CAT_MAP,
   postFilterCat,
   setPostFilterCat,
   postSearch,
@@ -11,6 +13,7 @@ export default function BlogPostsTab({
   loading,
   backingUpDb,
   onOpenCreatePost,
+  onOpenCategories,
   onViewPost,
   onOpenEditPost,
   onDeletePost,
@@ -30,6 +33,9 @@ export default function BlogPostsTab({
           <button type="button" className="btn btn-primary btn-sm" onClick={onOpenCreatePost}>
             + Add Blog Post
           </button>
+          <button type="button" className="btn btn-outline btn-sm" onClick={onOpenCategories}>
+            + Category
+          </button>
           <button type="button" className="btn btn-outline btn-sm" onClick={onBackupDatabase} disabled={backingUpDb}>
             <BackupIcon /> {backingUpDb ? 'Backing up...' : 'Backup Database'}
           </button>
@@ -45,7 +51,7 @@ export default function BlogPostsTab({
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
             <select className="form-control" style={{ width: 'auto', height: 38, padding: '0 12px', fontSize: '0.84rem' }} value={postFilterCat} onChange={(e) => setPostFilterCat(e.target.value)} aria-label="Filter blog category">
               <option value="all">All Categories ({posts.length})</option>
-              {BLOG_CATEGORY_OPTIONS.map((c) => (
+              {categories.map((c) => (
                 <option key={c.value} value={c.value}>
                   {c.label} ({posts.filter((p) => p.category === c.value).length})
                 </option>
@@ -95,7 +101,7 @@ export default function BlogPostsTab({
                         </div>
                       </div>
                     </td>
-                    <td><span className="search-badge">{post.categoryLabel || BLOG_CAT_MAP[post.category]}</span></td>
+                    <td><span className="search-badge">{post.categoryLabel || categoryLabelMap[post.category] || prettifyCategorySlug(post.category)}</span></td>
                     <td>
                       <strong style={{ color: 'var(--text-heading)', fontSize: '0.84rem', display: 'block' }}>{post.author}</strong>
                       <span className="mono text-muted" style={{ fontSize: '0.74rem' }}>{post.date}</span>

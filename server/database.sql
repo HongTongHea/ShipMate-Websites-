@@ -33,7 +33,7 @@ CREATE TABLE IF NOT EXISTS `admin_users` (
 CREATE TABLE IF NOT EXISTS `library_forms` (
   `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
   `title` VARCHAR(255) NOT NULL,
-  `category` ENUM('ground','air','ocean','multimodal','international','waste') NOT NULL DEFAULT 'ground',
+  `category` VARCHAR(80) NOT NULL DEFAULT 'ground',
   `meta` VARCHAR(255) NOT NULL,
   `image_url` TEXT NOT NULL,
   `pdf_url` TEXT NOT NULL,
@@ -52,7 +52,7 @@ CREATE TABLE IF NOT EXISTS `blog_posts` (
   `title` VARCHAR(255) NOT NULL,
   `published_date` VARCHAR(80) NOT NULL,
   `author` VARCHAR(100) NOT NULL,
-  `category` ENUM('regulations','accident-history','e-learning','covid-19','company-values') NOT NULL DEFAULT 'regulations',
+  `category` VARCHAR(80) NOT NULL DEFAULT 'regulations',
   `category_label` VARCHAR(80) NOT NULL,
   `read_time` VARCHAR(40) NOT NULL DEFAULT '4 min read',
   `image_url` TEXT NOT NULL,
@@ -67,4 +67,18 @@ CREATE TABLE IF NOT EXISTS `blog_posts` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uniq_slug` (`slug`),
   KEY `idx_blog_category` (`category`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 4. Custom Categories Table (Library Forms & Blog Posts)
+CREATE TABLE IF NOT EXISTS `categories` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `scope` ENUM('library','blog') NOT NULL,
+  `slug` VARCHAR(80) NOT NULL,
+  `label` VARCHAR(120) NOT NULL,
+  `short_label` VARCHAR(40) NOT NULL DEFAULT '',
+  `sort_order` INT NOT NULL DEFAULT 0,
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_scope_slug` (`scope`, `slug`),
+  KEY `idx_cat_scope` (`scope`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -18,6 +18,7 @@ import AdminToast from '../components/admin/AdminToast';
 import BlogPostDetailModal from '../components/admin/BlogPostDetailModal';
 import BlogPostModal from '../components/admin/BlogPostModal';
 import BlogPostsTab from '../components/admin/BlogPostsTab';
+import CategoryManagerModal from '../components/admin/CategoryManagerModal';
 import DashboardOverviewTab from '../components/admin/DashboardOverviewTab';
 import DeleteConfirmModal from '../components/admin/DeleteConfirmModal';
 import InquiriesTab from '../components/admin/InquiriesTab';
@@ -30,12 +31,14 @@ import UserModal from '../components/admin/UserModal';
 import UsersTab from '../components/admin/UsersTab';
 import { buildLocalBackupSql, triggerSqlDownload } from '../components/admin/adminBackup';
 import {
+  BLOG_CATEGORY_OPTIONS,
   CATEGORY_OPTIONS,
   EMPTY_FORM,
   EMPTY_POST,
   EMPTY_USER,
   buildFormsChartData,
   isWithinRange,
+  mergeCategories,
 } from '../components/admin/adminConstants';
 import '../styles/admin.css';
 
@@ -75,6 +78,10 @@ export default function AdminDashboardPage() {
   const [posts, setPosts] = useState([]);
   const [users, setUsers] = useState([]);
   const [inquiries, setInquiries] = useState([]);
+  const [rawLibraryCategories, setRawLibraryCategories] = useState([]);
+  const [rawBlogCategories, setRawBlogCategories] = useState([]);
+  const [categoryModalScope, setCategoryModalScope] = useState(null); // 'library' | 'blog' | null
+  const [savingCategory, setSavingCategory] = useState(false);
   const [loading, setLoading] = useState(false);
   const [toast, setToast] = useState(null);
   const toastTimerRef = useRef(null);
@@ -140,6 +147,7 @@ export default function AdminDashboardPage() {
     formModalOpen ||
     postModalOpen ||
     userModalOpen ||
+    Boolean(categoryModalScope) ||
     Boolean(selectedForm) ||
     Boolean(selectedPost) ||
     Boolean(selectedInquiry) ||
@@ -151,6 +159,7 @@ export default function AdminDashboardPage() {
         setFormModalOpen(false);
         setPostModalOpen(false);
         setUserModalOpen(false);
+        setCategoryModalScope(null);
         setSelectedForm(null);
         setSelectedPost(null);
         setSelectedInquiry(null);
@@ -249,9 +258,10 @@ export default function AdminDashboardPage() {
   const fetchAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [fRes, bRes, uRes, iRes, eRes] = await Promise.all([
+      const [fRes, bRes, cRes, uRes, iRes, eRes] = await Promise.all([
         fetch(apiUrl('/api/library/forms')).then((r) => r.json()).catch(() => ({ ok: false, forms: [] })),
         fetch(apiUrl('/api/blog/posts')).then((r) => r.json()).catch(() => ({ ok: false, posts: [] })),
+        fetch(apiUrl('/api/categories')).then((r) => r.json()).catch(() => ({ ok: false })),
         adminFetch('/api/users').then((r) => r.json()).catch(() => ({ ok: false, users: [] })),
         adminFetch('/api/inquiries/hazdox').then((r) => r.json()).catch(() => ({ ok: false, inquiries: [] })),
         adminFetch('/api/settings/email').then((r) => r.json()).catch(() => ({ ok: false })),
@@ -261,6 +271,14 @@ export default function AdminDashboardPage() {
       }
       if (bRes.ok && Array.isArray(bRes.posts)) {
         setPosts([...bRes.posts].sort((a, b) => Number(b.id) - Number(a.id)));
+      }
+      if (cRes.ok) {
+        if (Array.isArray(cRes.library)) {
+          setRawLibraryCategories([...cRes.library].sort((a, b) => Number(b.id) - Number(a.id)));
+        }
+        if (Array.isArray(cRes.blog)) {
+          setRawBlogCategories([...cRes.blog].sort((a, b) => Number(b.id) - Number(a.id)));
+        }
       }
       if (uRes.ok && Array.isArray(uRes.users)) setUsers(uRes.users);
       if (iRes.ok && Array.isArray(iRes.inquiries)) setInquiries(iRes.inquiries);
@@ -465,10 +483,67 @@ export default function AdminDashboardPage() {
     }
   };
 
+  // ==================== CATEGORY HANDLERS ====================
+  const handleAddCategory = async (scope, label, shortLabel = '') => {
+    setSavingCategory(true);
+    try {
+      const res = await adminFetch('/api/categories', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ scope, label, short_label: shortLabel }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || 'Failed to create category.');
+      }
+      const created = data.category;
+      if (scope === 'library') {
+        setRawLibraryCategories((prev) => {
+          const base = prev.length > 0 ? prev : CATEGORY_OPTIONS;
+          return [created, ...base.filter((c) => (c.value || c.slug) !== created.value)];
+        });
+      } else {
+        setRawBlogCategories((prev) => {
+          const base = prev.length > 0 ? prev : BLOG_CATEGORY_OPTIONS;
+          return [created, ...base.filter((c) => (c.value || c.slug) !== created.value)];
+        });
+      }
+      showToast(`Added category "${created.label}"`);
+      return created;
+    } catch (err) {
+      showToast(err.message || 'Failed to create category.', true);
+      return null;
+    } finally {
+      setSavingCategory(false);
+    }
+  };
+
+  const handleDeleteCategory = async (cat) => {
+    try {
+      const res = await adminFetch(`/api/categories/${cat.id}`, { method: 'DELETE' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || 'Failed to delete category.');
+      }
+      if (cat.scope === 'library') {
+        setRawLibraryCategories((prev) => prev.filter((c) => c.id !== cat.id));
+      } else {
+        setRawBlogCategories((prev) => prev.filter((c) => c.id !== cat.id));
+      }
+      showToast(`Deleted category "${cat.label}"`);
+    } catch (err) {
+      showToast(err.message || 'Failed to delete category.', true);
+    }
+  };
+
   // ==================== LIBRARY FORM HANDLERS ====================
   const openCreateFormModal = () => {
     setEditingFormId(null);
-    setFormState({ ...EMPTY_FORM, sort_order: forms.length + 1 });
+    setFormState({
+      ...EMPTY_FORM,
+      category: libraryCategories[0]?.value || EMPTY_FORM.category,
+      sort_order: forms.length + 1,
+    });
     setImageFile(null);
     setPdfFile(null);
     setImgMode('url');
@@ -553,6 +628,7 @@ export default function AdminDashboardPage() {
     setEditingPostId(null);
     setPostState({
       ...EMPTY_POST,
+      category: blogCategories[0]?.value || EMPTY_POST.category,
       author: currentUser?.full_name || 'Steve Hunt',
       published_date: new Date().toLocaleDateString('en-US', {
         month: 'long',
@@ -597,6 +673,9 @@ export default function AdminDashboardPage() {
       fd.append('author', postState.author.trim());
       fd.append('published_date', postState.published_date.trim());
       fd.append('category', postState.category);
+      if (blogCategoryLabelMap[postState.category]) {
+        fd.append('category_label', blogCategoryLabelMap[postState.category]);
+      }
       fd.append('read_time', postState.read_time.trim() || '4 min read');
       fd.append('excerpt', postState.excerpt.trim());
       fd.append('content_text', postState.content_text.trim());
@@ -779,9 +858,29 @@ export default function AdminDashboardPage() {
   };
 
   // ==================== DERIVED ANALYTICS & FILTERS ====================
+  const libraryCategories = useMemo(
+    () => mergeCategories(CATEGORY_OPTIONS, rawLibraryCategories, forms),
+    [rawLibraryCategories, forms]
+  );
+
+  const blogCategories = useMemo(
+    () => mergeCategories(BLOG_CATEGORY_OPTIONS, rawBlogCategories, posts),
+    [rawBlogCategories, posts]
+  );
+
+  const libraryCategoryLabelMap = useMemo(
+    () => Object.fromEntries(libraryCategories.map((c) => [c.value, c.label])),
+    [libraryCategories]
+  );
+
+  const blogCategoryLabelMap = useMemo(
+    () => Object.fromEntries(blogCategories.map((c) => [c.value, c.label])),
+    [blogCategories]
+  );
+
   const categoryStats = useMemo(
-    () => CATEGORY_OPTIONS.map((c) => ({ ...c, count: forms.filter((f) => f.category === c.value).length })),
-    [forms]
+    () => libraryCategories.map((c) => ({ ...c, count: forms.filter((f) => f.category === c.value).length })),
+    [libraryCategories, forms]
   );
 
   const scopedForms = useMemo(() => forms.filter((f) => isWithinRange(f, rangePill)), [forms, rangePill]);
@@ -793,13 +892,13 @@ export default function AdminDashboardPage() {
   );
 
   const dashboardCategoryStats = useMemo(
-    () => CATEGORY_OPTIONS.map((c) => ({ ...c, count: scopedForms.filter((f) => f.category === c.value).length })),
-    [scopedForms]
+    () => libraryCategories.map((c) => ({ ...c, count: scopedForms.filter((f) => f.category === c.value).length })),
+    [libraryCategories, scopedForms]
   );
 
   const dashboardChartData = useMemo(
-    () => buildFormsChartData(scopedForms, rangePill),
-    [scopedForms, rangePill]
+    () => buildFormsChartData(scopedForms, rangePill, libraryCategories),
+    [scopedForms, rangePill, libraryCategories]
   );
 
   const dashboardRankedCategories = useMemo(
@@ -963,6 +1062,7 @@ export default function AdminDashboardPage() {
               newInquiriesCount={dashboardNewInquiriesCount}
               chartData={dashboardChartData}
               rankedCategories={dashboardRankedCategories}
+              categoryLabelMap={libraryCategoryLabelMap}
               roleStats={dashboardRoleStats}
               onOpenCreateFormModal={openCreateFormModal}
               onSelectTab={setActiveTab}
@@ -974,6 +1074,7 @@ export default function AdminDashboardPage() {
               forms={forms}
               filteredForms={filteredForms}
               categoryStats={categoryStats}
+              categoryLabelMap={libraryCategoryLabelMap}
               formFilterCat={formFilterCat}
               setFormFilterCat={setFormFilterCat}
               formSearch={formSearch}
@@ -981,6 +1082,7 @@ export default function AdminDashboardPage() {
               loading={loading}
               backingUpDb={backingUpDb}
               onOpenCreateForm={openCreateFormModal}
+              onOpenCategories={() => setCategoryModalScope('library')}
               onViewForm={setSelectedForm}
               onOpenEditForm={openEditFormModal}
               onDeleteForm={(item) => setDeleteTarget({ type: 'form', item })}
@@ -993,6 +1095,8 @@ export default function AdminDashboardPage() {
             <BlogPostsTab
               posts={posts}
               filteredPosts={filteredPosts}
+              categories={blogCategories}
+              categoryLabelMap={blogCategoryLabelMap}
               postFilterCat={postFilterCat}
               setPostFilterCat={setPostFilterCat}
               postSearch={postSearch}
@@ -1000,6 +1104,7 @@ export default function AdminDashboardPage() {
               loading={loading}
               backingUpDb={backingUpDb}
               onOpenCreatePost={openCreatePostModal}
+              onOpenCategories={() => setCategoryModalScope('blog')}
               onViewPost={setSelectedPost}
               onOpenEditPost={openEditPostModal}
               onDeletePost={(item) => setDeleteTarget({ type: 'post', item })}
@@ -1065,6 +1170,9 @@ export default function AdminDashboardPage() {
         editingFormId={editingFormId}
         formState={formState}
         setFormState={setFormState}
+        categories={libraryCategories}
+        savingCategory={savingCategory}
+        onAddCategory={handleAddCategory}
         imgMode={imgMode}
         setImgMode={setImgMode}
         pdfMode={pdfMode}
@@ -1091,6 +1199,9 @@ export default function AdminDashboardPage() {
         editingPostId={editingPostId}
         postState={postState}
         setPostState={setPostState}
+        categories={blogCategories}
+        savingCategory={savingCategory}
+        onAddCategory={handleAddCategory}
         postImgMode={postImgMode}
         setPostImgMode={setPostImgMode}
         setPostImageFile={setPostImageFile}
@@ -1101,6 +1212,7 @@ export default function AdminDashboardPage() {
 
       <LibraryFormDetailModal
         selectedForm={selectedForm}
+        categoryLabelMap={libraryCategoryLabelMap}
         onClose={() => setSelectedForm(null)}
         onEdit={(item) => {
           setSelectedForm(null);
@@ -1110,11 +1222,26 @@ export default function AdminDashboardPage() {
 
       <BlogPostDetailModal
         selectedPost={selectedPost}
+        categoryLabelMap={blogCategoryLabelMap}
         onClose={() => setSelectedPost(null)}
         onEdit={(post) => {
           setSelectedPost(null);
           openEditPostModal(post);
         }}
+      />
+
+      <CategoryManagerModal
+        scope={categoryModalScope}
+        categories={categoryModalScope === 'blog' ? blogCategories : libraryCategories}
+        countsByCategory={
+          categoryModalScope === 'blog'
+            ? Object.fromEntries(blogCategories.map((c) => [c.value, posts.filter((p) => p.category === c.value).length]))
+            : Object.fromEntries(libraryCategories.map((c) => [c.value, forms.filter((f) => f.category === c.value).length]))
+        }
+        savingCategory={savingCategory}
+        onClose={() => setCategoryModalScope(null)}
+        onAddCategory={handleAddCategory}
+        onDeleteCategory={handleDeleteCategory}
       />
 
       <InquiryDetailModal

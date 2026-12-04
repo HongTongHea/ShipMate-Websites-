@@ -7,6 +7,7 @@ import {
   REGULATORY_LINKS,
   SAMPLE_FORMS,
 } from '../data/shipmateData';
+import { CATEGORY_OPTIONS, mergeCategories } from '../components/admin/adminConstants';
 import { ExternalIcon } from '../components/Icons';
 import Reveal from '../components/Reveal';
 import useDocumentTitle from '../hooks/useDocumentTitle';
@@ -23,21 +24,26 @@ const REG_FILTERS = [
 export default function LibraryPage() {
   useDocumentTitle('Compliance Library — Sample Forms, Glossaries & Regulatory Links');
   const [forms, setForms] = useState(SAMPLE_FORMS);
+  const [apiCategories, setApiCategories] = useState([]);
   const [formCat, setFormCat] = useState('all');
   const [regCat, setRegCat] = useState('all');
   const [activeForm, setActiveForm] = useState(null);
 
-  // Load live Sample Forms from MySQL API (falls back gracefully to static SAMPLE_FORMS if API offline)
+  // Load live Sample Forms & Categories from API (falls back gracefully to static SAMPLE_FORMS if API offline)
   useEffect(() => {
     let mounted = true;
-    fetch(apiUrl('/api/library/forms'))
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (mounted && data?.ok && Array.isArray(data.forms) && data.forms.length > 0) {
-          setForms([...data.forms].sort((a, b) => Number(b.id) - Number(a.id)));
-        }
-      })
-      .catch(() => {});
+    Promise.all([
+      fetch(apiUrl('/api/library/forms')).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+      fetch(apiUrl('/api/categories?scope=library')).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+    ]).then(([formsData, catsData]) => {
+      if (!mounted) return;
+      if (formsData?.ok && Array.isArray(formsData.forms) && formsData.forms.length > 0) {
+        setForms([...formsData.forms].sort((a, b) => Number(b.id) - Number(a.id)));
+      }
+      if (catsData?.ok && Array.isArray(catsData.library)) {
+        setApiCategories([...catsData.library].sort((a, b) => Number(b.id) - Number(a.id)));
+      }
+    });
     return () => {
       mounted = false;
     };
@@ -59,17 +65,13 @@ export default function LibraryPage() {
   }, [activeForm]);
 
   const formFilters = useMemo(() => {
+    const merged = mergeCategories(CATEGORY_OPTIONS, apiCategories, forms);
     const count = (cat) => forms.filter((f) => f.category === cat).length;
     return [
       ['all', `All Forms (${forms.length})`],
-      ['ground', `Ground / 49 CFR (${count('ground')})`],
-      ['air', `Air / IATA (${count('air')})`],
-      ['ocean', `Ocean / IMO (${count('ocean')})`],
-      ['multimodal', `Multimodal / DOD (${count('multimodal')})`],
-      ['international', `International & Customs (${count('international')})`],
-      ['waste', `Waste Manifests (${count('waste')})`],
+      ...merged.map((c) => [c.value, `${c.label} (${count(c.value)})`]),
     ];
-  }, [forms]);
+  }, [forms, apiCategories]);
 
   const visibleForms =
     formCat === 'all' ? forms : forms.filter((f) => f.category === formCat);

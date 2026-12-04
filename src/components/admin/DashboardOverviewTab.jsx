@@ -1,6 +1,6 @@
 import { ExternalIcon } from '../Icons';
 import CategoryCurveChart from './CategoryCurveChart';
-import { CATEGORY_LABEL_MAP, parseRecordTimestamp } from './adminConstants';
+import { CATEGORY_LABEL_MAP } from './adminConstants';
 
 export default function DashboardOverviewTab({
   forms,
@@ -28,11 +28,7 @@ export default function DashboardOverviewTab({
         : `Active sample documents & PDFs by transport mode (${rangeLabel} • ${forms.length} ${forms.length === 1 ? 'form' : 'forms'})`;
 
   const recentForms = [...forms]
-    .sort((a, b) => {
-      const ta = parseRecordTimestamp(a.updated_at || a.created_at) ?? 0;
-      const tb = parseRecordTimestamp(b.updated_at || b.created_at) ?? 0;
-      return tb - ta;
-    })
+    .sort((a, b) => Number(b.id) - Number(a.id))
     .slice(0, 5);
 
   return (

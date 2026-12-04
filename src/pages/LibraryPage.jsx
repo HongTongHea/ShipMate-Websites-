@@ -34,7 +34,7 @@ export default function LibraryPage() {
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (mounted && data?.ok && Array.isArray(data.forms) && data.forms.length > 0) {
-          setForms(data.forms);
+          setForms([...data.forms].sort((a, b) => Number(b.id) - Number(a.id)));
         }
       })
       .catch(() => {});

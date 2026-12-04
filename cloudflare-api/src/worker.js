@@ -1214,7 +1214,7 @@ export default {
           }
           const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
           const { results } = await db
-            .prepare(`SELECT * FROM library_forms ${where} ORDER BY sort_order ASC, id ASC`)
+            .prepare(`SELECT * FROM library_forms ${where} ORDER BY id DESC`)
             .bind(...params)
             .all();
           return jsonResponse({ ok: true, forms: results.map(mapForm) }, 200, corsHeaders);
@@ -1292,7 +1292,7 @@ export default {
             )
           );
         }
-        const { results: rows } = await db.prepare('SELECT * FROM library_forms ORDER BY sort_order ASC, id ASC').all();
+        const { results: rows } = await db.prepare('SELECT * FROM library_forms ORDER BY id DESC').all();
         return jsonResponse({ ok: true, inserted: toInsert.length, forms: rows.map(mapForm) }, 200, corsHeaders);
       }
 
@@ -1409,7 +1409,7 @@ export default {
           }
           const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
           const { results } = await db
-            .prepare(`SELECT * FROM blog_posts ${where} ORDER BY id ASC`)
+            .prepare(`SELECT * FROM blog_posts ${where} ORDER BY id DESC`)
             .bind(...params)
             .all();
           return jsonResponse({ ok: true, posts: results.map(mapBlogPost) }, 200, corsHeaders);
@@ -1520,7 +1520,7 @@ export default {
             })
           );
         }
-        const { results: allRows } = await db.prepare('SELECT * FROM blog_posts ORDER BY id ASC').all();
+        const { results: allRows } = await db.prepare('SELECT * FROM blog_posts ORDER BY id DESC').all();
         return jsonResponse({ ok: true, inserted: missing.length, posts: allRows.map(mapBlogPost) }, 200, corsHeaders);
       }
 

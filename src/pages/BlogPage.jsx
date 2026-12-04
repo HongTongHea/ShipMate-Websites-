@@ -21,7 +21,7 @@ export default function BlogPage() {
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (mounted && data?.ok && Array.isArray(data.posts) && data.posts.length > 0) {
-          setPosts(data.posts);
+          setPosts([...data.posts].sort((a, b) => Number(b.id) - Number(a.id)));
         }
       })
       .catch(() => { });

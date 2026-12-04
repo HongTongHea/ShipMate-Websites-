@@ -256,8 +256,12 @@ export default function AdminDashboardPage() {
         adminFetch('/api/inquiries/hazdox').then((r) => r.json()).catch(() => ({ ok: false, inquiries: [] })),
         adminFetch('/api/settings/email').then((r) => r.json()).catch(() => ({ ok: false })),
       ]);
-      if (fRes.ok && Array.isArray(fRes.forms)) setForms(fRes.forms);
-      if (bRes.ok && Array.isArray(bRes.posts)) setPosts(bRes.posts);
+      if (fRes.ok && Array.isArray(fRes.forms)) {
+        setForms([...fRes.forms].sort((a, b) => Number(b.id) - Number(a.id)));
+      }
+      if (bRes.ok && Array.isArray(bRes.posts)) {
+        setPosts([...bRes.posts].sort((a, b) => Number(b.id) - Number(a.id)));
+      }
       if (uRes.ok && Array.isArray(uRes.users)) setUsers(uRes.users);
       if (iRes.ok && Array.isArray(iRes.inquiries)) setInquiries(iRes.inquiries);
       if (eRes.ok && eRes.settings) {

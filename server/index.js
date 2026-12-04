@@ -1231,7 +1231,7 @@ app.get('/api/library/forms', async (req, res) => {
 
     const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
     const [rows] = await db.query(
-      `SELECT * FROM library_forms ${where} ORDER BY sort_order ASC, id ASC`,
+      `SELECT * FROM library_forms ${where} ORDER BY id DESC`,
       params
     );
     res.json({ ok: true, forms: rows.map(mapForm) });
@@ -1360,7 +1360,7 @@ app.post('/api/library/forms/seed', requireAdminAuth, async (req, res) => {
         [toInsert]
       );
     }
-    const [rows] = await db.query('SELECT * FROM library_forms ORDER BY sort_order ASC, id ASC');
+    const [rows] = await db.query('SELECT * FROM library_forms ORDER BY id DESC');
     res.json({ ok: true, inserted: toInsert.length, forms: rows.map(mapForm) });
   } catch (err) {
     res.status(500).json({ ok: false, error: err.message });
@@ -1410,7 +1410,7 @@ app.get('/api/blog/posts', async (req, res) => {
       params.push(like, like, like);
     }
     const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
-    const [rows] = await db.query(`SELECT * FROM blog_posts ${where} ORDER BY id ASC`, params);
+    const [rows] = await db.query(`SELECT * FROM blog_posts ${where} ORDER BY id DESC`, params);
     res.json({ ok: true, posts: rows.map(mapBlogPost) });
   } catch (err) {
     res.status(500).json({ ok: false, error: err.message });
@@ -1566,7 +1566,7 @@ app.post('/api/blog/posts/seed', requireAdminAuth, async (req, res) => {
         [rows]
       );
     }
-    const [allRows] = await db.query('SELECT * FROM blog_posts ORDER BY id ASC');
+    const [allRows] = await db.query('SELECT * FROM blog_posts ORDER BY id DESC');
     res.json({ ok: true, inserted: missing.length, posts: allRows.map(mapBlogPost) });
   } catch (err) {
     res.status(500).json({ ok: false, error: err.message });

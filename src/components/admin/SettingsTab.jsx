@@ -1,6 +1,5 @@
-import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowIcon, BackupIcon, ExternalIcon, EyeIcon, SaveIcon } from '../Icons';
+import { ArrowIcon, BackupIcon, ExternalIcon, SaveIcon } from '../Icons';
 
 export default function SettingsTab({
   emailSettings,
@@ -15,9 +14,8 @@ export default function SettingsTab({
   onBackupDatabase,
   onViewInquiries,
 }) {
-  const [showResendKey, setShowResendKey] = useState(false);
-  const resendKeyVal = String(emailSettings.resend_api_key || '').trim();
-  const resendKeyLooksInvalid = Boolean(resendKeyVal) && !/^re_[A-Za-z0-9_-]{10,}$/.test(resendKeyVal);
+  const deliveryMode = emailSettings.provider === 'smtp' ? 'smtp' : 'mailto';
+
   return (
     <>
       <div className="adm-topbar">
@@ -37,7 +35,7 @@ export default function SettingsTab({
           <div>
             <h3 style={{ margin: '0 0 4px' }}>HazDox&trade; Email API &amp; Real Email Redirect</h3>
             <p className="text-muted" style={{ margin: 0, fontSize: '0.86rem' }}>
-              Configure the destination recipient email address and optional SMTP or Resend Email API delivery settings.
+              Configure the destination recipient email address and optional Gmail / SMTP email delivery settings.
             </p>
           </div>
           <button type="button" className="btn btn-outline btn-sm" onClick={onViewInquiries}>
@@ -64,17 +62,16 @@ export default function SettingsTab({
               <select
                 id="es-provider"
                 className="form-control"
-                value={emailSettings.provider}
+                value={deliveryMode}
                 onChange={(e) => setEmailSettings({ ...emailSettings, provider: e.target.value })}
               >
                 <option value="mailto">Direct Email Redirect (mailto / Gmail)</option>
                 <option value="smtp">Real SMTP Server (Gmail / Outlook / Custom)</option>
-                <option value="resend">Resend Email API (HTTPS)</option>
               </select>
             </div>
           </div>
 
-          {emailSettings.provider === 'smtp' && (
+          {deliveryMode === 'smtp' && (
             <>
               <div className="adm-fp-notice" style={{ marginBottom: 14 }}>
                 <strong>Gmail SMTP Setup:</strong> Host <code>smtp.gmail.com</code>, Port <code>587</code>, your full Gmail address, and a 16-character{' '}
@@ -99,59 +96,6 @@ export default function SettingsTab({
                 <div className="form-group">
                   <label className="form-label" htmlFor="es-pass">Google App Password (16 chars)</label>
                   <input id="es-pass" className="form-control" type="password" placeholder="xxxx xxxx xxxx xxxx" value={emailSettings.smtp_pass} onChange={(e) => setEmailSettings({ ...emailSettings, smtp_pass: e.target.value })} />
-                </div>
-              </div>
-            </>
-          )}
-
-          {emailSettings.provider === 'resend' && (
-            <>
-              <div className="adm-fp-notice" style={{ marginBottom: 14 }}>
-                <strong>Resend Email API Setup:</strong> Create a free API key (starts with <code>re_</code>) at{' '}
-                <a href="https://resend.com/api-keys" target="_blank" rel="noopener noreferrer" className="text-green" style={{ textDecoration: 'underline', fontWeight: 600 }}>
-                  resend.com/api-keys
-                </a>
-                . For testing without a verified domain, set <strong>From Email Address</strong> to{' '}
-                <code>ShipMate &lt;onboarding@resend.dev&gt;</code>.
-              </div>
-              <div className="form-grid">
-                <div className="form-group">
-                  <label className="form-label" htmlFor="es-resend">Resend API Key (starts with re_)</label>
-                  <div className="adm-pass-wrap">
-                    <input
-                      id="es-resend"
-                      className="form-control"
-                      type={showResendKey ? 'text' : 'password'}
-                      placeholder="re_xxxxxxxxxxxxxxxxxxxxxxxxx"
-                      value={emailSettings.resend_api_key}
-                      onChange={(e) => setEmailSettings({ ...emailSettings, resend_api_key: e.target.value })}
-                    />
-                    <button
-                      type="button"
-                      className="adm-pass-toggle"
-                      onClick={() => setShowResendKey((v) => !v)}
-                      aria-label={showResendKey ? 'Hide API key' : 'Show API key'}
-                      title={showResendKey ? 'Hide API key' : 'Show API key'}
-                    >
-                      <EyeIcon size={17} />
-                    </button>
-                  </div>
-                  {resendKeyLooksInvalid && (
-                    <div className="text-muted" style={{ color: '#DC2626', fontSize: '0.78rem', marginTop: 6 }}>
-                      This value does not look like a Resend API key (it must start with <code>re_</code>, not a URL).
-                    </div>
-                  )}
-                </div>
-                <div className="form-group">
-                  <label className="form-label" htmlFor="es-from">From Email Address</label>
-                  <input
-                    id="es-from"
-                    className="form-control"
-                    type="text"
-                    placeholder="ShipMate <onboarding@resend.dev>"
-                    value={emailSettings.from_email}
-                    onChange={(e) => setEmailSettings({ ...emailSettings, from_email: e.target.value })}
-                  />
                 </div>
               </div>
             </>

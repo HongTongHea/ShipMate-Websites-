@@ -283,7 +283,13 @@ export default function AdminDashboardPage() {
       if (uRes.ok && Array.isArray(uRes.users)) setUsers(uRes.users);
       if (iRes.ok && Array.isArray(iRes.inquiries)) setInquiries(iRes.inquiries);
       if (eRes.ok && eRes.settings) {
-        setEmailSettings((prev) => ({ ...prev, ...eRes.settings }));
+        const normalizedProvider =
+          eRes.settings.provider === 'smtp'
+            ? 'smtp'
+            : eRes.settings.provider === 'resend' && eRes.settings.smtp_host
+              ? 'smtp'
+              : 'mailto';
+        setEmailSettings((prev) => ({ ...prev, ...eRes.settings, provider: normalizedProvider }));
       }
     } finally {
       setLoading(false);

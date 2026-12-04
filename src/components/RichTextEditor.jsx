@@ -158,6 +158,7 @@ export default function RichTextEditor({
     underline: false,
     block: 'P',
     inList: false,
+    align: 'left',
   });
 
   const syncHistoryButtons = useCallback(() => {
@@ -433,7 +434,29 @@ export default function RichTextEditor({
         .toUpperCase()
         .replace(/[<>]/g, '');
       const block = ['H1', 'H2', 'H3'].includes(rawBlock) ? rawBlock : 'P';
-      setActiveFormats({ bold, italic, underline, block, inList: inUl || inOl });
+
+      let align = 'left';
+      if (document.queryCommandState('justifyCenter')) align = 'center';
+      else if (document.queryCommandState('justifyRight')) align = 'right';
+      else if (document.queryCommandState('justifyFull')) align = 'justify';
+      else if (document.queryCommandState('justifyLeft')) align = 'left';
+      else {
+        const sel = window.getSelection();
+        let node = sel?.anchorNode;
+        if (node && node.nodeType === Node.TEXT_NODE) node = node.parentElement;
+        while (node && node !== editorRef.current) {
+          if (node.nodeType === Node.ELEMENT_NODE) {
+            const ta = (node.style?.textAlign || window.getComputedStyle(node).textAlign || '').toLowerCase();
+            if (ta === 'center' || ta === 'right' || ta === 'justify' || ta === 'left') {
+              align = ta;
+              break;
+            }
+          }
+          node = node.parentElement;
+        }
+      }
+
+      setActiveFormats({ bold, italic, underline, block, inList: inUl || inOl, align });
     } catch {
       // Ignore queryCommandState errors on detached nodes
     }
@@ -523,6 +546,47 @@ export default function RichTextEditor({
     flushTypingSnapshot();
     editorRef.current?.focus();
     document.execCommand(cmd, false, arg);
+    setOpenMenu(null);
+    setShowUrlForm(false);
+    setShowVideoLinkForm(false);
+    emitChange({ immediateHistory: true });
+    refreshState();
+  };
+
+  const applyTextAlign = (alignment) => {
+    const cmdMap = {
+      left: 'justifyLeft',
+      center: 'justifyCenter',
+      right: 'justifyRight',
+      justify: 'justifyFull',
+    };
+    const cmd = cmdMap[alignment];
+    const el = editorRef.current;
+    if (!cmd || !el) return;
+
+    flushTypingSnapshot();
+    el.focus();
+
+    const sel = window.getSelection();
+    if (sel && (!sel.rangeCount || !el.contains(sel.anchorNode))) {
+      if (savedRangeRef.current && el.contains(savedRangeRef.current.commonAncestorContainer)) {
+        sel.removeAllRanges();
+        sel.addRange(savedRangeRef.current);
+      } else {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        sel.removeAllRanges();
+        sel.addRange(range);
+      }
+    }
+
+    try {
+      document.execCommand('styleWithCSS', false, true);
+    } catch {
+      // Ignore browsers that disallow styleWithCSS
+    }
+    document.execCommand(cmd, false, null);
+
     setOpenMenu(null);
     setShowUrlForm(false);
     setShowVideoLinkForm(false);
@@ -1258,6 +1322,85 @@ export default function RichTextEditor({
           aria-label="Underline"
         >
           <span style={{ textDecoration: 'underline', fontSize: '0.9rem', fontWeight: 600 }}>U</span>
+        </button>
+
+        <span className="rte-sep" />
+
+        {/* Text Alignment: Left / Center / Right / Justify */}
+        <button
+          type="button"
+          className={`rte-btn${activeFormats.align === 'left' ? ' active' : ''}`}
+          onMouseDown={(e) => {
+            e.preventDefault();
+            saveSelection();
+          }}
+          onClick={() => applyTextAlign('left')}
+          title="Align Left"
+          aria-label="Align Left"
+          aria-pressed={activeFormats.align === 'left'}
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+            <line x1="3" y1="6" x2="21" y2="6" />
+            <line x1="3" y1="12" x2="15" y2="12" />
+            <line x1="3" y1="18" x2="18" y2="18" />
+          </svg>
+        </button>
+
+        <button
+          type="button"
+          className={`rte-btn${activeFormats.align === 'center' ? ' active' : ''}`}
+          onMouseDown={(e) => {
+            e.preventDefault();
+            saveSelection();
+          }}
+          onClick={() => applyTextAlign('center')}
+          title="Align Center"
+          aria-label="Align Center"
+          aria-pressed={activeFormats.align === 'center'}
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+            <line x1="3" y1="6" x2="21" y2="6" />
+            <line x1="6" y1="12" x2="18" y2="12" />
+            <line x1="4" y1="18" x2="20" y2="18" />
+          </svg>
+        </button>
+
+        <button
+          type="button"
+          className={`rte-btn${activeFormats.align === 'right' ? ' active' : ''}`}
+          onMouseDown={(e) => {
+            e.preventDefault();
+            saveSelection();
+          }}
+          onClick={() => applyTextAlign('right')}
+          title="Align Right"
+          aria-label="Align Right"
+          aria-pressed={activeFormats.align === 'right'}
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+            <line x1="3" y1="6" x2="21" y2="6" />
+            <line x1="9" y1="12" x2="21" y2="12" />
+            <line x1="6" y1="18" x2="21" y2="18" />
+          </svg>
+        </button>
+
+        <button
+          type="button"
+          className={`rte-btn${activeFormats.align === 'justify' ? ' active' : ''}`}
+          onMouseDown={(e) => {
+            e.preventDefault();
+            saveSelection();
+          }}
+          onClick={() => applyTextAlign('justify')}
+          title="Justify"
+          aria-label="Justify"
+          aria-pressed={activeFormats.align === 'justify'}
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+            <line x1="3" y1="6" x2="21" y2="6" />
+            <line x1="3" y1="12" x2="21" y2="12" />
+            <line x1="3" y1="18" x2="21" y2="18" />
+          </svg>
         </button>
 
         <span className="rte-sep" />

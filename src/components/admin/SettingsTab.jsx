@@ -1,5 +1,6 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowIcon, BackupIcon, ExternalIcon, SaveIcon } from '../Icons';
+import { ArrowIcon, BackupIcon, ExternalIcon, EyeIcon, SaveIcon } from '../Icons';
 
 export default function SettingsTab({
   emailSettings,
@@ -14,6 +15,9 @@ export default function SettingsTab({
   onBackupDatabase,
   onViewInquiries,
 }) {
+  const [showResendKey, setShowResendKey] = useState(false);
+  const resendKeyVal = String(emailSettings.resend_api_key || '').trim();
+  const resendKeyLooksInvalid = Boolean(resendKeyVal) && !/^re_[A-Za-z0-9_-]{10,}$/.test(resendKeyVal);
   return (
     <>
       <div className="adm-topbar">
@@ -101,16 +105,56 @@ export default function SettingsTab({
           )}
 
           {emailSettings.provider === 'resend' && (
-            <div className="form-grid">
-              <div className="form-group">
-                <label className="form-label" htmlFor="es-resend">Resend API Key</label>
-                <input id="es-resend" className="form-control" type="password" placeholder="re_..." value={emailSettings.resend_api_key} onChange={(e) => setEmailSettings({ ...emailSettings, resend_api_key: e.target.value })} />
+            <>
+              <div className="adm-fp-notice" style={{ marginBottom: 14 }}>
+                <strong>Resend Email API Setup:</strong> Create a free API key (starts with <code>re_</code>) at{' '}
+                <a href="https://resend.com/api-keys" target="_blank" rel="noopener noreferrer" className="text-green" style={{ textDecoration: 'underline', fontWeight: 600 }}>
+                  resend.com/api-keys
+                </a>
+                . For testing without a verified domain, set <strong>From Email Address</strong> to{' '}
+                <code>ShipMate &lt;onboarding@resend.dev&gt;</code>.
               </div>
-              <div className="form-group">
-                <label className="form-label" htmlFor="es-from">From Email Address</label>
-                <input id="es-from" className="form-control" type="text" placeholder="ShipMate <inquiries@yourdomain.com>" value={emailSettings.from_email} onChange={(e) => setEmailSettings({ ...emailSettings, from_email: e.target.value })} />
+              <div className="form-grid">
+                <div className="form-group">
+                  <label className="form-label" htmlFor="es-resend">Resend API Key (starts with re_)</label>
+                  <div className="adm-pass-wrap">
+                    <input
+                      id="es-resend"
+                      className="form-control"
+                      type={showResendKey ? 'text' : 'password'}
+                      placeholder="re_xxxxxxxxxxxxxxxxxxxxxxxxx"
+                      value={emailSettings.resend_api_key}
+                      onChange={(e) => setEmailSettings({ ...emailSettings, resend_api_key: e.target.value })}
+                    />
+                    <button
+                      type="button"
+                      className="adm-pass-toggle"
+                      onClick={() => setShowResendKey((v) => !v)}
+                      aria-label={showResendKey ? 'Hide API key' : 'Show API key'}
+                      title={showResendKey ? 'Hide API key' : 'Show API key'}
+                    >
+                      <EyeIcon size={17} />
+                    </button>
+                  </div>
+                  {resendKeyLooksInvalid && (
+                    <div className="text-muted" style={{ color: '#DC2626', fontSize: '0.78rem', marginTop: 6 }}>
+                      This value does not look like a Resend API key (it must start with <code>re_</code>, not a URL).
+                    </div>
+                  )}
+                </div>
+                <div className="form-group">
+                  <label className="form-label" htmlFor="es-from">From Email Address</label>
+                  <input
+                    id="es-from"
+                    className="form-control"
+                    type="text"
+                    placeholder="ShipMate <onboarding@resend.dev>"
+                    value={emailSettings.from_email}
+                    onChange={(e) => setEmailSettings({ ...emailSettings, from_email: e.target.value })}
+                  />
+                </div>
               </div>
-            </div>
+            </>
           )}
 
           <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: '0.86rem', color: 'var(--text-muted)', marginBottom: 16, cursor: 'pointer' }}>

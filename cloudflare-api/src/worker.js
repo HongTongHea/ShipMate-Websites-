@@ -1,3 +1,4 @@
+import { connect } from 'cloudflare:sockets';
 import { scryptSync } from 'node:crypto';
 import { REAL_BLOG_POSTS } from '../../src/data/blogData.js';
 
@@ -772,17 +773,226 @@ async function getEmailSettings(env) {
   };
 }
 
-async function dispatchRealEmail(settings, { to, replyTo, subject, text, html }) {
-  if (settings.provider === 'resend' && settings.resend_api_key) {
+function toBase64Utf8(str) {
+  const bytes = new TextEncoder().encode(String(str || ''));
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 1) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin);
+}
+
+function wrapBase64Lines(b64) {
+  return String(b64 || '').replace(/(.{76})/g, '$1\r\n');
+}
+
+function isValidResendKey(key) {
+  const clean = String(key || '').trim().replace(/^Bearer\s+/i, '');
+  return /^re_[A-Za-z0-9_-]{10,}$/.test(clean);
+}
+
+function hasSmtpConfig(settings) {
+  return Boolean(
+    String(settings?.smtp_host || '').trim() &&
+      String(settings?.smtp_user || '').trim() &&
+      String(settings?.smtp_pass || '').trim()
+  );
+}
+
+async function sendViaCloudflareSmtp(settings, { to, replyTo, subject, text, html }) {
+  const host = String(settings.smtp_host || '').trim();
+  const user = String(settings.smtp_user || '').trim();
+  const pass = String(settings.smtp_pass || '').replace(/\s+/g, '').trim();
+  if (!host || !user || !pass) {
+    return { status: 'Delivery Failed', note: 'Incomplete SMTP host, username, or password.' };
+  }
+
+  let port = Number(settings.smtp_port || 587);
+  let useImplicitTls = Boolean(settings.smtp_secure) || port === 465;
+
+  // Gmail supports implicit TLS on port 465 with the exact same App Password (avoids STARTTLS hangs on serverless sockets)
+  if (host.toLowerCase() === 'smtp.gmail.com' && port === 587) {
+    port = 465;
+    useImplicitTls = true;
+  }
+
+  const encoder = new TextEncoder();
+  const decoder = new TextDecoder();
+  let socket = null;
+  let reader = null;
+  let writer = null;
+  let buffer = '';
+
+  const readResponse = async () => {
+    const deadline = Date.now() + 12000;
+    while (true) {
+      const lines = buffer.split('\r\n');
+      for (let i = 0; i < lines.length - 1; i += 1) {
+        const line = lines[i];
+        const m = line.match(/^(\d{3}) (.*)$/);
+        if (m) {
+          const full = lines.slice(0, i + 1).join('\n');
+          buffer = lines.slice(i + 1).join('\r\n');
+          return { code: Number(m[1]), message: full };
+        }
+      }
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) throw new Error('SMTP server response timed out.');
+      const res = await Promise.race([
+        reader.read(),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('SMTP server response timed out.')), remaining)),
+      ]);
+      if (res.done) throw new Error('SMTP connection closed unexpectedly.');
+      buffer += decoder.decode(res.value, { stream: true });
+    }
+  };
+
+  const sendCommand = async (cmd) => {
+    await writer.write(encoder.encode(`${cmd}\r\n`));
+    return readResponse();
+  };
+
+  try {
+    socket = connect(
+      { hostname: host, port },
+      { secureTransport: useImplicitTls ? 'on' : 'starttls', allowHalfOpen: false }
+    );
+    reader = socket.readable.getReader();
+    writer = socket.writable.getWriter();
+
+    const greeting = await readResponse();
+    if (greeting.code !== 220) {
+      throw new Error(`SMTP greeting failed (${greeting.code}): ${greeting.message}`);
+    }
+
+    let ehlo = await sendCommand('EHLO shipmate.com');
+    if (ehlo.code !== 250) {
+      throw new Error(`SMTP EHLO failed (${ehlo.code}): ${ehlo.message}`);
+    }
+
+    if (!useImplicitTls) {
+      const stls = await sendCommand('STARTTLS');
+      if (stls.code !== 220) {
+        throw new Error(`SMTP STARTTLS failed (${stls.code}): ${stls.message}`);
+      }
+      reader.releaseLock();
+      writer.releaseLock();
+      socket = socket.startTls();
+      reader = socket.readable.getReader();
+      writer = socket.writable.getWriter();
+      buffer = '';
+      ehlo = await sendCommand('EHLO shipmate.com');
+      if (ehlo.code !== 250) {
+        throw new Error(`SMTP post-TLS EHLO failed (${ehlo.code}): ${ehlo.message}`);
+      }
+    }
+
+    const authToken = toBase64Utf8(`\u0000${user}\u0000${pass}`);
+    const authRes = await sendCommand(`AUTH PLAIN ${authToken}`);
+    if (authRes.code !== 235) {
+      throw new Error(`SMTP login rejected (${authRes.code}): check your Gmail address & 16-character Google App Password.`);
+    }
+
+    const envelopeFrom = user.includes('@') ? user : String(settings.from_email || user).trim();
+    const mailFromRes = await sendCommand(`MAIL FROM:<${envelopeFrom}>`);
+    if (mailFromRes.code !== 250) {
+      throw new Error(`SMTP MAIL FROM failed (${mailFromRes.code}): ${mailFromRes.message}`);
+    }
+
+    const rcptRes = await sendCommand(`RCPT TO:<${to}>`);
+    if (rcptRes.code !== 250 && rcptRes.code !== 251) {
+      throw new Error(`SMTP RCPT TO failed (${rcptRes.code}): ${rcptRes.message}`);
+    }
+
+    const dataRes = await sendCommand('DATA');
+    if (dataRes.code !== 354) {
+      throw new Error(`SMTP DATA failed (${dataRes.code}): ${dataRes.message}`);
+    }
+
+    const boundary = `shipmate_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+    const encodedSubject = `=?UTF-8?B?${toBase64Utf8(subject)}?=`;
+    const msgId = `<${Date.now()}.${Math.random().toString(36).slice(2)}@shipmate.com>`;
+    const plainB64 = wrapBase64Lines(toBase64Utf8(text || ''));
+    const htmlB64 = wrapBase64Lines(toBase64Utf8(html || text || ''));
+
+    const rawMessage = [
+      `From: ShipMate <${envelopeFrom}>`,
+      `To: <${to}>`,
+      replyTo ? `Reply-To: <${replyTo}>` : null,
+      `Subject: ${encodedSubject}`,
+      `Date: ${new Date().toUTCString()}`,
+      `Message-ID: ${msgId}`,
+      'MIME-Version: 1.0',
+      `Content-Type: multipart/alternative; boundary="${boundary}"`,
+      '',
+      `--${boundary}`,
+      'Content-Type: text/plain; charset=UTF-8',
+      'Content-Transfer-Encoding: base64',
+      '',
+      plainB64,
+      `--${boundary}`,
+      'Content-Type: text/html; charset=UTF-8',
+      'Content-Transfer-Encoding: base64',
+      '',
+      htmlB64,
+      `--${boundary}--`,
+      '.',
+      '',
+    ]
+      .filter((line) => line !== null)
+      .join('\r\n');
+
+    await writer.write(encoder.encode(rawMessage));
+    const sendRes = await readResponse();
+    if (sendRes.code !== 250) {
+      throw new Error(`SMTP message rejected (${sendRes.code}): ${sendRes.message}`);
+    }
+
     try {
+      await sendCommand('QUIT');
+    } catch {
+      // Ignore QUIT close errors
+    }
+
+    return {
+      status: 'Sent via SMTP',
+      note: `Delivered to ${to} via ${host}:${port}`,
+    };
+  } catch (err) {
+    return {
+      status: 'Delivery Failed',
+      note: err?.message || 'SMTP connection failed.',
+    };
+  } finally {
+    try { reader?.releaseLock(); } catch {}
+    try { writer?.releaseLock(); } catch {}
+    try { await socket?.close(); } catch {}
+  }
+}
+
+async function dispatchRealEmail(settings, { to, replyTo, subject, text, html }) {
+  if (settings.provider === 'smtp' && hasSmtpConfig(settings)) {
+    return sendViaCloudflareSmtp(settings, { to, replyTo, subject, text, html });
+  }
+
+  const cleanKey = String(settings.resend_api_key || '')
+    .trim()
+    .replace(/^Bearer\s+/i, '');
+  if (settings.provider === 'resend' && cleanKey) {
+    if (!/^re_[A-Za-z0-9_-]{10,}$/.test(cleanKey)) {
+      return {
+        status: 'Delivery Failed',
+        note: 'API key is invalid. A Resend API key must start with "re_" (create one at resend.com/api-keys and save it in Admin -> Settings -> Email API).',
+      };
+    }
+
+    const sendWithFrom = async (fromAddr) => {
       const resp = await fetch('https://api.resend.com/emails', {
         method: 'POST',
         headers: {
-          Authorization: `Bearer ${settings.resend_api_key}`,
+          Authorization: `Bearer ${cleanKey}`,
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          from: settings.from_email || 'ShipMate <onboarding@resend.dev>',
+          from: fromAddr,
           to: [to],
           reply_to: replyTo,
           subject,
@@ -791,15 +1001,31 @@ async function dispatchRealEmail(settings, { to, replyTo, subject, text, html })
         }),
       });
       const json = await resp.json().catch(() => ({}));
-      if (!resp.ok) {
+      return { ok: resp.ok, status: resp.status, json };
+    };
+
+    try {
+      const primaryFrom = settings.from_email || 'ShipMate <onboarding@resend.dev>';
+      let result = await sendWithFrom(primaryFrom);
+
+      // If custom domain is not yet verified in Resend, automatically fall back to onboarding@resend.dev
+      if (
+        !result.ok &&
+        primaryFrom !== 'ShipMate <onboarding@resend.dev>' &&
+        /domain is not verified|not verified/i.test(String(result.json?.message || ''))
+      ) {
+        result = await sendWithFrom('ShipMate <onboarding@resend.dev>');
+      }
+
+      if (!result.ok) {
         return {
           status: 'Delivery Failed',
-          note: json?.message || `Resend API HTTP ${resp.status}`,
+          note: result.json?.message || `Resend API HTTP ${result.status}`,
         };
       }
       return {
         status: 'Sent via Resend API',
-        note: `Delivered to ${to}${json?.id ? ` (ID: ${json.id})` : ''}`,
+        note: `Delivered to ${to}${result.json?.id ? ` (ID: ${result.json.id})` : ''}`,
       };
     } catch (err) {
       return { status: 'Delivery Failed', note: err.message };
@@ -809,7 +1035,7 @@ async function dispatchRealEmail(settings, { to, replyTo, subject, text, html })
   if (settings.provider === 'smtp') {
     return {
       status: 'Delivery Failed',
-      note: 'Cloudflare Workers uses HTTPS Email APIs instead of raw SMTP sockets. Select "Resend Email API" in Settings and enter a free Resend API key (resend.com).',
+      note: 'SMTP settings are incomplete. Please fill SMTP Host, Gmail / SMTP Username, and your 16-character Google App Password in Settings.',
     };
   }
 
@@ -1032,14 +1258,26 @@ export default {
 
         const settings = await getEmailSettings(env);
         const targetEmail = user.email.trim().toLowerCase();
-        const hasResend = Boolean(settings.resend_api_key);
-        if (!hasResend) {
+        const smtpReady = hasSmtpConfig(settings);
+        const resendReady = isValidResendKey(settings.resend_api_key);
+        const activeProvider =
+          settings.provider === 'smtp' && smtpReady
+            ? 'smtp'
+            : settings.provider === 'resend' && resendReady
+              ? 'resend'
+              : smtpReady
+                ? 'smtp'
+                : resendReady
+                  ? 'resend'
+                  : '';
+
+        if (!activeProvider) {
           return jsonResponse(
             {
               ok: false,
               needs_smtp_setup: true,
               error:
-                'Resend Email API is not configured yet. Sign in as Admin -> Settings -> Email API, select "Resend Email API (HTTPS)", and paste your free API key from resend.com.',
+                'No live Email API is configured yet. Sign in as Admin -> Settings -> Email API and configure Gmail SMTP (host, Gmail, 16-char Google App Password) or a valid Resend API key (starts with re_).',
             },
             503,
             corsHeaders
@@ -1073,7 +1311,7 @@ export default {
           </div>
         `;
 
-        const delivery = await dispatchRealEmail({ ...settings, provider: 'resend' }, {
+        const delivery = await dispatchRealEmail({ ...settings, provider: activeProvider }, {
           to: targetEmail,
           replyTo: targetEmail,
           subject,
@@ -1081,7 +1319,7 @@ export default {
           html: htmlBody,
         });
 
-        if (delivery.status !== 'Sent via Resend API') {
+        if (delivery.status !== 'Sent via SMTP' && delivery.status !== 'Sent via Resend API') {
           return jsonResponse(
             { ok: false, error: `Failed to send verification code to ${targetEmail}: ${delivery.note}` },
             502,
@@ -1890,13 +2128,24 @@ export default {
           const fromEmail = String(body.from_email ?? existing.from_email).trim();
           const resendApiKey =
             body.resend_api_key !== undefined && String(body.resend_api_key).trim() !== ''
-              ? String(body.resend_api_key).trim()
+              ? String(body.resend_api_key).trim().replace(/^Bearer\s+/i, '')
               : existing.resend_api_key;
           const autoRedirect =
             body.auto_redirect !== undefined ? (body.auto_redirect ? 1 : 0) : existing.auto_redirect ? 1 : 0;
 
           if (!recipientEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipientEmail)) {
             return jsonResponse({ ok: false, error: 'Please enter a valid recipient email address.' }, 400, corsHeaders);
+          }
+          if (provider === 'resend' && resendApiKey && !/^re_[A-Za-z0-9_-]{10,}$/.test(resendApiKey)) {
+            return jsonResponse(
+              {
+                ok: false,
+                error:
+                  'Invalid Resend API Key format. Paste your real API key starting with "re_" from resend.com/api-keys (not a URL).',
+              },
+              400,
+              corsHeaders
+            );
           }
 
           await db
@@ -1934,26 +2183,39 @@ export default {
         if (!to || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
           return jsonResponse({ ok: false, error: 'Please save a valid Destination Recipient Email first.' }, 400, corsHeaders);
         }
-        if (!settings.resend_api_key) {
+        const smtpReady = hasSmtpConfig(settings);
+        const resendReady = isValidResendKey(settings.resend_api_key);
+        const activeProvider =
+          settings.provider === 'smtp' && smtpReady
+            ? 'smtp'
+            : settings.provider === 'resend' && resendReady
+              ? 'resend'
+              : smtpReady
+                ? 'smtp'
+                : resendReady
+                  ? 'resend'
+                  : '';
+
+        if (!activeProvider) {
           return jsonResponse(
             {
               ok: false,
               error:
-                'Cloudflare Workers delivers live emails via Resend HTTPS API. Select "Resend Email API (HTTPS)", paste your API key from resend.com, click Save, and test again.',
+                'Configure either Gmail SMTP (Host, Username, 16-char Google App Password) or Resend Email API (key starting with re_), click Save, and test again.',
             },
             400,
             corsHeaders
           );
         }
-        const delivery = await dispatchRealEmail({ ...settings, provider: 'resend' }, {
+        const delivery = await dispatchRealEmail({ ...settings, provider: activeProvider }, {
           to,
           replyTo: to,
-          subject: 'ShipMate Admin — Cloudflare Email Test Successful',
-          text: `Hello,\n\nYour ShipMate Admin Cloudflare Workers + Resend email API is connected and delivering to ${to}.\n`,
-          html: `<div style="font-family: Arial, sans-serif; color: #0f172a;"><h2 style="color:#0e7a3e;">Cloudflare Email API Connected!</h2><p>Your ShipMate Admin email API is live and delivering directly to <strong>${escapeHtmlBasic(to)}</strong>.</p></div>`,
+          subject: 'ShipMate Admin — Production Email Test Successful',
+          text: `Hello,\n\nYour ShipMate Admin production email delivery (${activeProvider.toUpperCase()}) is connected and delivering to ${to}.\n`,
+          html: `<div style="font-family: Arial, sans-serif; color: #0f172a;"><h2 style="color:#0e7a3e;">Production Email API Connected!</h2><p>Your ShipMate Admin email delivery (<strong>${activeProvider.toUpperCase()}</strong>) is live and delivering directly to <strong>${escapeHtmlBasic(to)}</strong>.</p></div>`,
         });
-        if (delivery.status === 'Sent via Resend API') {
-          return jsonResponse({ ok: true, deliveryStatus: delivery.status, message: `Test email sent to ${to}!` }, 200, corsHeaders);
+        if (delivery.status === 'Sent via SMTP' || delivery.status === 'Sent via Resend API') {
+          return jsonResponse({ ok: true, deliveryStatus: delivery.status, message: `Test email sent to ${to} (${delivery.status})!` }, 200, corsHeaders);
         }
         return jsonResponse({ ok: false, error: delivery.note || 'Email delivery failed.' }, 502, corsHeaders);
       }

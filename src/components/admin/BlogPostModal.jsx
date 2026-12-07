@@ -217,7 +217,7 @@ export default function BlogPostModal({
                   <CancelIcon /> Cancel
                 </button>
                 <button type="submit" className="btn btn-primary" disabled={savingPost}>
-                  <SaveIcon /> {savingPost ? 'Saving...' : editingPostId ? 'Save Blog Changes' : 'Publish Blog Post'}
+                  <SaveIcon /> {savingPost ? 'Saving...' : editingPostId ? 'Save Changes' : 'Publish'}
                 </button>
               </div>
             </form>

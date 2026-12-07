@@ -195,7 +195,7 @@ export default function LibraryFormModal({
                   <CancelIcon /> Cancel
                 </button>
                 <button type="submit" className="btn btn-primary" disabled={savingForm}>
-                  <SaveIcon /> {savingForm ? 'Saving...' : editingFormId ? 'Save Changes' : 'Insert Sample Document'}
+                  <SaveIcon /> {savingForm ? 'Saving...' : editingFormId ? 'Save Changes' : 'Insert'}
                 </button>
               </div>
             </form>

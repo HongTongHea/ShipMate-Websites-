@@ -187,7 +187,7 @@ export default function UserModal({
                   <CancelIcon /> Cancel
                 </button>
                 <button type="submit" className="btn btn-primary" disabled={savingUser}>
-                  <SaveIcon /> {savingUser ? 'Saving...' : editingUserId ? 'Save User Changes' : 'Create User'}
+                  <SaveIcon /> {savingUser ? 'Saving...' : editingUserId ? 'Save Changes' : 'Create User'}
                 </button>
               </div>
             </form>

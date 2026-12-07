@@ -12,7 +12,7 @@ export const IMAGES = {
   bgLegalEnforcement: "/images/backgrounds/bg-legal-enforcement.png",
   bgComplianceProducts: "/images/backgrounds/bg-laboratory.png",
   bgAutomotiveKits: "/images/backgrounds/bg-automotive-kits.png",
-  bgUpcomingWebinars: "/images/backgrounds/bg-upcoming-webinars.jpg",
+  bgUpcomingWebinars: "/images/backgrounds/bg-upcoming-webinars.png",
   bgComplianceLibrary: "/images/backgrounds/bg-compliance-library.png",
   bgBlogNewsroom: "/images/backgrounds/bg-blog-newsroom.png",
   bgContactOregon: "/images/backgrounds/bg-contact-oregon.png",

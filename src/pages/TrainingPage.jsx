@@ -10,7 +10,7 @@ export default function TrainingPage() {
   return (
     <>
       <section className="page-hero">
-        <div className="page-hero-bg" style={{ backgroundImage: `url('${IMAGES.serviceTraining}')` }} />
+        <div className="page-hero-bg" style={{ backgroundImage: `url('${IMAGES.bgTrainingConsulting}')` }} />
         <div className="container page-hero-inner">
           <div className="breadcrumb">
             <Link to="/">Home</Link> <span>/</span> <Link to="/services">Services</Link> <span>/</span> <span>Training</span>

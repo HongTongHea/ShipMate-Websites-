@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { IMAGES } from '../data/shipmateData';
 import useDocumentTitle from '../hooks/useDocumentTitle';
 
 export default function PrivacyPolicyPage() {
@@ -7,8 +8,10 @@ export default function PrivacyPolicyPage() {
   return (
     <>
       <section className="page-hero">
+        <div className="page-hero-bg" style={{ backgroundImage: `url('${IMAGES.bgPrivacySecurity}')` }} />
         <div className="container page-hero-inner">
           <div className="breadcrumb"><Link to="/">Home</Link> <span>/</span> <span>Privacy Policy</span></div>
+          <span className="eyebrow eyebrow-dark">Data Protection &amp; Portal Security</span>
           <h1>Privacy Policy</h1>
           <p className="lead">How ShipMate, Inc. collects, uses, and protects your business contact and training information.</p>
         </div>

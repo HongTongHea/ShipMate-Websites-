@@ -54,7 +54,6 @@ export default function Footer() {
               <li><Link to="/library">Compliance Library</Link></li>
               <li><Link to="/blog">ShipMate Blog</Link></li>
               <li><Link to="/upcoming">Upcoming Products</Link></li>
-              <li><Link to="/careers">Careers</Link></li>
               <li><a href={PORTALS.webstore} target="_blank" rel="noopener noreferrer">ShipMate&trade; Webstore</a></li>
               <li><a href={PORTALS.university} target="_blank" rel="noopener noreferrer">ShipMate&trade; University</a></li>
             </ul>

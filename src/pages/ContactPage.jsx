@@ -142,7 +142,7 @@ export default function ContactPage() {
   return (
     <>
       <section className="page-hero">
-        <div className="page-hero-bg" style={{ backgroundImage: `url('${IMAGES.modeTruck}')` }} />
+        <div className="page-hero-bg" style={{ backgroundImage: `url('${IMAGES.bgContactOregon}')`, backgroundPosition: 'center 46%' }} />
         <div className="container page-hero-inner">
           <div className="breadcrumb"><Link to="/">Home</Link> <span>/</span> <span>Contact</span></div>
           <span className="eyebrow eyebrow-dark">We&rsquo;re Ready, Let&rsquo;s Talk</span>

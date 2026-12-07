@@ -104,7 +104,7 @@ export default function DeleteConfirmModal({ deleteTarget, deleting, onClose, on
                 <CancelIcon /> Cancel
               </button>
               <button type="button" className="btn btn-crimson" disabled={deleting} onClick={onConfirm}>
-                <TrashIcon /> {deleting ? 'Deleting...' : 'Delete Permanently'}
+                <TrashIcon /> {deleting ? 'Deleting...' : 'Delete'}
               </button>
             </div>
           </div>

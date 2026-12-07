@@ -607,14 +607,20 @@ html[data-theme="dark"] .adm-rank-bar-fill.dark-fill {
   border: 1px solid var(--eyebrow-navy-border);
 }
 
-/* Standalone Login Screen (Full viewport dark/light split) */
+/* Standalone Login Screen (Cohesive Maritime Port Backdrop) */
 .adm-login-screen {
+  position: relative;
   min-height: 100vh;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 28px;
-  background: radial-gradient(circle at top right, #143627 0%, #0B1320 48%, #070C15 100%);
+  background-color: #071527;
+  background-image:
+    linear-gradient(135deg, rgba(7, 21, 39, 0.86) 0%, rgba(11, 31, 58, 0.78) 55%, rgba(14, 122, 62, 0.34) 100%),
+    url('/images/backgrounds/bg-home-logistics.jpg');
+  background-size: cover;
+  background-position: center;
 }
 
 .adm-login-card {

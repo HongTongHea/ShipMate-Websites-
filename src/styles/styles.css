@@ -160,9 +160,19 @@ body {
   line-height: 1.65;
   color: var(--text-body);
   background-color: var(--bg-page);
+  background-image:
+    radial-gradient(circle at 88% 12%, rgba(22, 155, 80, 0.045), transparent 38%),
+    radial-gradient(circle at 10% 82%, rgba(21, 49, 89, 0.045), transparent 42%);
+  background-attachment: fixed;
   -webkit-font-smoothing: antialiased;
   overflow-x: hidden;
   transition: background-color var(--transition-base), color var(--transition-base);
+}
+
+html[data-theme="dark"] body {
+  background-image:
+    radial-gradient(circle at 86% 12%, rgba(22, 155, 80, 0.075), transparent 40%),
+    radial-gradient(circle at 12% 84%, rgba(35, 70, 120, 0.12), transparent 45%);
 }
 
 img {
@@ -243,12 +253,25 @@ p:last-child {
 
 .section-alt {
   background-color: var(--bg-alt);
+  background-image:
+    radial-gradient(rgba(15, 23, 42, 0.045) 1px, transparent 1px),
+    linear-gradient(180deg, #F5F9FC 0%, #EEF4FA 100%);
+  background-size: 26px 26px, 100% 100%;
   border-top: 1px solid var(--border-subtle);
   border-bottom: 1px solid var(--border-subtle);
 }
 
+html[data-theme="dark"] .section-alt {
+  background-image:
+    radial-gradient(rgba(148, 163, 184, 0.06) 1px, transparent 1px),
+    linear-gradient(180deg, #0B1628 0%, #0E1C32 100%);
+  background-size: 26px 26px, 100% 100%;
+}
+
 .section-navy {
-  background: linear-gradient(135deg, var(--navy-950) 0%, var(--navy-800) 100%);
+  background:
+    radial-gradient(circle at 82% 18%, rgba(22, 155, 80, 0.16), transparent 48%),
+    linear-gradient(135deg, var(--navy-950) 0%, var(--navy-800) 100%);
   color: var(--white);
 }
 
@@ -1064,18 +1087,22 @@ html[data-theme="dark"] .lang-flag-svg {
 .hero-overlay {
   position: absolute;
   inset: 0;
-  background: linear-gradient(102deg,
-      rgba(7, 21, 39, 0.94) 0%,
-      rgba(11, 31, 58, 0.84) 52%,
-      rgba(11, 31, 58, 0.54) 100%);
+  background:
+    radial-gradient(circle at 80% 22%, rgba(22, 155, 80, 0.16), transparent 50%),
+    linear-gradient(104deg,
+      rgba(7, 21, 39, 0.90) 0%,
+      rgba(11, 31, 58, 0.72) 48%,
+      rgba(11, 31, 58, 0.34) 100%);
   z-index: 1;
 }
 
 html[data-theme="dark"] .hero-overlay {
-  background: linear-gradient(102deg,
-      rgba(5, 12, 24, 0.96) 0%,
-      rgba(8, 17, 30, 0.88) 54%,
-      rgba(8, 17, 30, 0.62) 100%);
+  background:
+    radial-gradient(circle at 80% 22%, rgba(22, 155, 80, 0.18), transparent 52%),
+    linear-gradient(104deg,
+      rgba(5, 12, 24, 0.92) 0%,
+      rgba(8, 17, 30, 0.76) 50%,
+      rgba(8, 17, 30, 0.42) 100%);
 }
 
 .hero-inner {
@@ -1294,18 +1321,39 @@ html[data-theme="dark"] .portal-card-btn .portal-badge-icon.portal-logo-icon {
 /* Internal Page Hero */
 .page-hero {
   position: relative;
-  padding: 72px 0 64px;
+  min-height: 522px;
+  display: flex;
+  align-items: center;
+  padding: 76px 0 68px;
   background: linear-gradient(135deg, var(--navy-950) 0%, var(--navy-800) 100%);
   color: var(--white);
   overflow: hidden;
 }
 
+.page-hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background:
+    radial-gradient(circle at 86% 18%, rgba(22, 155, 80, 0.18), transparent 46%),
+    linear-gradient(104deg,
+      rgba(7, 21, 39, 0.91) 0%,
+      rgba(11, 31, 58, 0.76) 46%,
+      rgba(11, 31, 58, 0.34) 100%),
+    linear-gradient(180deg, rgba(7, 21, 39, 0.16) 0%, rgba(7, 21, 39, 0.32) 100%);
+  pointer-events: none;
+}
+
 .page-hero-bg {
   position: absolute;
   inset: 0;
+  z-index: 0;
   background-size: cover;
   background-position: center;
-  opacity: 0.22;
+  opacity: 0.74;
+  filter: saturate(0.95) contrast(1.04);
+  transform: scale(1.01);
 }
 
 .page-hero-inner {
@@ -1599,7 +1647,9 @@ html[data-theme="dark"] .media-frame.padded {
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(120deg, rgba(7, 21, 39, 0.90), rgba(11, 31, 58, 0.80));
+  background:
+    radial-gradient(circle at 82% 20%, rgba(22, 155, 80, 0.18), transparent 50%),
+    linear-gradient(120deg, rgba(7, 21, 39, 0.88), rgba(11, 31, 58, 0.74));
 }
 
 .sds-banner-inner {
@@ -3311,9 +3361,19 @@ html[data-theme="dark"] .rich-content [style*="rgb(0, 0, 0)"] {
     align-items: flex-start;
     padding: 36px 28px;
   }
+
+  .page-hero {
+    min-height: 440px;
+    padding: 64px 0 56px;
+  }
 }
 
 @media (max-width: 640px) {
+  .page-hero {
+    min-height: 360px;
+    padding: 52px 0 48px;
+  }
+
   .section {
     padding: 64px 0;
   }

@@ -19,15 +19,11 @@ export default function UpcomingPage() {
 
   return (
     <>
-      {/* Hero Section (Real ShipMate Container Train Sunset Background) */}
+      {/* Hero Section */}
       <section className="page-hero">
         <div
           className="page-hero-bg"
-          style={{
-            backgroundImage: `url('${IMAGES.upcomingHero}')`,
-            backgroundPosition: 'bottom right',
-            opacity: 0.36,
-          }}
+          style={{ backgroundImage: `url('${IMAGES.bgUpcomingWebinars}')`, backgroundPosition: 'center 42%' }}
         />
         <div className="container page-hero-inner">
           <div className="breadcrumb">

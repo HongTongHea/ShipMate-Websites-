@@ -166,7 +166,7 @@ export default function HazdoxPage() {
   return (
     <>
       <section className="page-hero">
-        <div className="page-hero-bg" style={{ backgroundImage: `url('${IMAGES.cargoPlaneLoading}')` }} />
+        <div className="page-hero-bg" style={{ backgroundImage: `url('${IMAGES.bgAirHazdox}')` }} />
         <div className="container page-hero-inner">
           <div className="breadcrumb">
             <Link to="/">Home</Link> <span>/</span> <Link to="/services">Services</Link> <span>/</span> <span>HazDox&trade;</span>

@@ -18,7 +18,7 @@ export default function ConsultingPage() {
   return (
     <>
       <section className="page-hero">
-        <div className="page-hero-bg" style={{ backgroundImage: `url('${IMAGES.serviceConsulting}')` }} />
+        <div className="page-hero-bg" style={{ backgroundImage: `url('${IMAGES.bgConsultingStrategy}')` }} />
         <div className="container page-hero-inner">
           <div className="breadcrumb"><Link to="/">Home</Link> <span>/</span> <Link to="/services">Services</Link> <span>/</span> <span>Consulting</span></div>
           <span className="eyebrow eyebrow-dark">Trusted by 5,000+ Clients Worldwide</span>

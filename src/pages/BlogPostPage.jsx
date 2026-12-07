@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { REAL_BLOG_POSTS } from '../data/blogData';
+import { IMAGES } from '../data/shipmateData';
 import { ArrowIcon, ExternalIcon } from '../components/Icons';
 import useDocumentTitle from '../hooks/useDocumentTitle';
 import { apiUrl } from '../utils/api';
@@ -66,7 +67,10 @@ export default function BlogPostPage() {
       <section className="page-hero blog-post-hero">
         <div
           className="page-hero-bg"
-          style={{ backgroundImage: `url('${post.img}')`, opacity: 0.25 }}
+          style={{
+            backgroundImage: `url('${post.img && !post.imgContain ? post.img : IMAGES.bgBlogNewsroom}')`,
+            opacity: post.img && !post.imgContain ? 0.38 : 0.68,
+          }}
         />
         <div className="container page-hero-inner" style={{ maxWidth: 920 }}>
           <div className="breadcrumb">

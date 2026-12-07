@@ -10,7 +10,7 @@ export default function ServicesPage() {
   return (
     <>
       <section className="page-hero">
-        <div className="page-hero-bg" style={{ backgroundImage: `url('${IMAGES.heroOceanSky}')` }} />
+        <div className="page-hero-bg" style={{ backgroundImage: `url('${IMAGES.bgServicesIntermodal}')` }} />
         <div className="container page-hero-inner">
           <div className="breadcrumb"><Link to="/">Home</Link> <span>/</span> <span>Products &amp; Services</span></div>
           <span className="eyebrow eyebrow-dark">We&rsquo;re Here For You</span>

@@ -111,7 +111,7 @@ export default function AboutPage() {
     <>
       {/* Page Hero */}
       <section className="page-hero">
-        <div className="page-hero-bg" style={{ backgroundImage: `url('${IMAGES.aboutMission}')` }} />
+        <div className="page-hero-bg" style={{ backgroundImage: `url('${IMAGES.bgAboutHeadquarters}')` }} />
         <div className="container page-hero-inner">
           <div className="breadcrumb">
             <Link to="/">Home</Link> <span>/</span> <span>About Us</span>

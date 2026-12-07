@@ -80,11 +80,11 @@ export default function LibraryPage() {
 
   return (
     <>
-      {/* Hero Banner (Real ShipMate Library Bookshelf Background) */}
+      {/* Hero Banner */}
       <section className="page-hero">
         <div
           className="page-hero-bg"
-          style={{ backgroundImage: `url('${IMAGES.libraryHero}')`, opacity: 0.34 }}
+          style={{ backgroundImage: `url('${IMAGES.bgComplianceLibrary}')` }}
         />
         <div className="container page-hero-inner">
           <div className="breadcrumb">

@@ -210,7 +210,7 @@ export default function HomePage() {
       </section>
 
       {/* Feature 3: SDS Compliance Banner */}
-      <section className="sds-banner" style={{ backgroundImage: `url('${IMAGES.cargoPlaneLoading}')` }}>
+      <section className="sds-banner" style={{ backgroundImage: `url('${IMAGES.bgSdsLaboratory}')` }}>
         <div className="container">
           <Reveal className="sds-banner-inner">
             <div className="sds-labels-card">

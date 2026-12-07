@@ -136,11 +136,6 @@ export default function Header({ onOpenSearch }) {
               </NavLink>
             </div>
             <div className="nav-item">
-              <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} to="/careers">
-                Careers
-              </NavLink>
-            </div>
-            <div className="nav-item">
               <NavLink className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`} to="/contact">
                 Contact
               </NavLink>
@@ -236,7 +231,6 @@ export default function Header({ onOpenSearch }) {
             </div>
             <NavLink to="/library">Compliance Library</NavLink>
             <NavLink to="/blog">Blog</NavLink>
-            <NavLink to="/careers">Careers</NavLink>
             <NavLink to="/contact">Contact</NavLink>
           </nav>
 

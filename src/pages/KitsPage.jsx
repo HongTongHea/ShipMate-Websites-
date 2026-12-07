@@ -142,7 +142,7 @@ export default function KitsPage() {
   return (
     <>
       <section className="page-hero">
-        <div className="page-hero-bg" style={{ backgroundImage: `url('${IMAGES.serviceKits}')` }} />
+        <div className="page-hero-bg" style={{ backgroundImage: `url('${IMAGES.bgAutomotiveKits}')` }} />
         <div className="container page-hero-inner">
           <div className="breadcrumb"><Link to="/">Home</Link> <span>/</span> <Link to="/services">Services</Link> <span>/</span> <span>Automotive Return Kits</span></div>
           <span className="eyebrow eyebrow-dark">Kit Library &amp; OEM Reverse Logistics</span>

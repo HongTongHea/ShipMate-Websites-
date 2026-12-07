@@ -61,7 +61,7 @@ export default function BlogPage() {
   return (
     <>
       <section className="page-hero">
-        <div className="page-hero-bg" style={{ backgroundImage: `url('${IMAGES.modeRail}')` }} />
+        <div className="page-hero-bg" style={{ backgroundImage: `url('${IMAGES.bgBlogNewsroom}')`, backgroundPosition: 'center 55%' }} />
         <div className="container page-hero-inner">
           <div className="breadcrumb">
             <Link to="/">Home</Link> <span>/</span> <span>Blog</span>

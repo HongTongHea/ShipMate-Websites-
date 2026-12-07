@@ -10,7 +10,7 @@ export default function LegalPage() {
   return (
     <>
       <section className="page-hero">
-        <div className="page-hero-bg" style={{ backgroundImage: `url('${IMAGES.serviceLegal}')` }} />
+        <div className="page-hero-bg" style={{ backgroundImage: `url('${IMAGES.bgLegalEnforcement}')`, backgroundPosition: 'center 38%' }} />
         <div className="container page-hero-inner">
           <div className="breadcrumb"><Link to="/">Home</Link> <span>/</span> <Link to="/services">Services</Link> <span>/</span> <span>Legal Services</span></div>
           <span className="eyebrow eyebrow-dark">Enforcement Defense &amp; Special Permits</span>

@@ -65,11 +65,11 @@ export default function ClientsTab({
               <EditIcon /> Manage Industries
             </button>
           )}
-          {isAdmin && (
+          {/* {isAdmin && (
             <button type="button" className="btn btn-outline btn-sm" onClick={onBackupDatabase} disabled={backingUpDb}>
               <BackupIcon /> {backingUpDb ? 'Backing up...' : 'Backup Database'}
             </button>
-          )}
+          )} */}
           <button type="button" className="btn btn-outline btn-sm" onClick={onRefresh} disabled={loading}>
             <RefreshIcon spinning={loading} /> {loading ? 'Refreshing...' : 'Refresh'}
           </button>

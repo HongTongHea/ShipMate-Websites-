@@ -36,7 +36,7 @@ export default function InquiriesTab({
           </div>
         </div>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-          <Link to="/hazdox#hazdox-inquiry" className="btn btn-primary btn-sm">
+          {/* <Link to="/hazdox#hazdox-inquiry" className="btn btn-primary btn-sm">
             HazDox Form <ExternalIcon />
           </Link>
           <Link to="/kits#kit-inquiry" className="btn btn-navy btn-sm">
@@ -44,7 +44,7 @@ export default function InquiriesTab({
           </Link>
           <Link to="/contact#contact-form" className="btn btn-crimson btn-sm">
             Contact Form <ExternalIcon />
-          </Link>
+          </Link> */}
           {isAdmin && (
             <button type="button" className="btn btn-outline btn-sm" onClick={onOpenSettings}>
               Email API Settings

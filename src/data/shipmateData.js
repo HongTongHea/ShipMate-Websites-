@@ -2,7 +2,7 @@ export const IMAGES = {
   logo: "/images/logo-shipmate.png",
   heroOceanSky: "/images/backgrounds/bg-home-logistics.jpg",
   bgHomeLogistics: "/images/backgrounds/bg-home-logistics.jpg",
-  bgAboutHeadquarters: "/images/backgrounds/bg-about-headquarters.webp",
+  bgAboutHeadquarters: "/images/backgrounds/bg-about-us.jpg",
   bgServicesIntermodal: "/images/backgrounds/bg-services-intermodal.jpg",
   bgAirHazdox: "/images/backgrounds/Documentation.jpg",
   bgTrainingConsulting:
@@ -16,7 +16,7 @@ export const IMAGES = {
   bgComplianceLibrary: "/images/backgrounds/bg-compliance-library.jpg",
   bgBlogNewsroom: "/images/backgrounds/bg-blog-newsroom.jpg",
   bgContactOregon: "/images/backgrounds/bg-contact-oregon.jpg",
-  bgPrivacySecurity: "/images/backgrounds/bg-privacy-security.webp",
+  bgPrivacySecurity: "/images/backgrounds/bg-privacy-security.jpg",
   logoClearfreight:
     "https://www.shipmate.com/wp-content/uploads/2020/11/clearfreight.png",
   logoBollore:

@@ -8,6 +8,7 @@ import {
   getRememberedPreference,
   getStoredAdminUser,
   saveAdminSession,
+  setAdminNavLocked,
   updateStoredAdminUser,
 } from '../utils/adminAuth';
 import { apiUrl } from '../utils/api';
@@ -27,10 +28,18 @@ import LibraryFormDetailModal from '../components/admin/LibraryFormDetailModal';
 import LibraryFormModal from '../components/admin/LibraryFormModal';
 import LibraryFormsTab from '../components/admin/LibraryFormsTab';
 import LogoutConfirmModal from '../components/admin/LogoutConfirmModal';
+import RestoreConfirmModal from '../components/admin/RestoreConfirmModal';
 import SettingsTab from '../components/admin/SettingsTab';
 import UserModal from '../components/admin/UserModal';
 import UsersTab from '../components/admin/UsersTab';
-import { buildLocalBackupSql, triggerSqlDownload } from '../components/admin/adminBackup';
+import {
+  buildLocalBackupSql,
+  formatBackupFilename,
+  getUtf8ByteLength,
+  loadLocalSavedBackups,
+  saveLocalSavedBackups,
+  triggerSqlDownload,
+} from '../components/admin/adminBackup';
 import {
   BLOG_CATEGORY_OPTIONS,
   CATEGORY_OPTIONS,
@@ -92,6 +101,7 @@ export default function AdminDashboardPage() {
   const [loading, setLoading] = useState(false);
   const [toast, setToast] = useState(null);
   const toastTimerRef = useRef(null);
+  const lastNavBlockToastRef = useRef(0);
 
   // Inquiries Inbox & Email API Settings State
   const [inquirySearch, setInquirySearch] = useState('');
@@ -113,6 +123,15 @@ export default function AdminDashboardPage() {
   const [savingEmailSettings, setSavingEmailSettings] = useState(false);
   const [testingEmail, setTestingEmail] = useState(false);
   const [backingUpDb, setBackingUpDb] = useState(false);
+
+  // Database Backup & Restore State
+  const [savedBackups, setSavedBackups] = useState([]);
+  const [dbSizeBytes, setDbSizeBytes] = useState(0);
+  const [loadingBackups, setLoadingBackups] = useState(false);
+  const [savingBackup, setSavingBackup] = useState(false);
+  const [downloadingBackupId, setDownloadingBackupId] = useState(null);
+  const [restoreTarget, setRestoreTarget] = useState(null);
+  const [restoringDb, setRestoringDb] = useState(false);
 
   // Library Forms Filter + Modal State
   const [formFilterCat, setFormFilterCat] = useState('all');
@@ -160,7 +179,8 @@ export default function AdminDashboardPage() {
     Boolean(selectedForm) ||
     Boolean(selectedPost) ||
     Boolean(selectedInquiry) ||
-    Boolean(deleteTarget);
+    Boolean(deleteTarget) ||
+    Boolean(restoreTarget);
 
   useEffect(() => {
     const onKey = (e) => {
@@ -174,6 +194,7 @@ export default function AdminDashboardPage() {
         setSelectedPost(null);
         setSelectedInquiry(null);
         setDeleteTarget(null);
+        setRestoreTarget(null);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -278,12 +299,17 @@ export default function AdminDashboardPage() {
           ? adminFetch('/api/settings/email').then((r) => r.json()).catch(() => ({ ok: false }))
           : fetch(apiUrl('/api/settings/email/public')).then((r) => r.json()).catch(() => ({ ok: false })),
       ]);
-      if (fRes.ok && Array.isArray(fRes.forms)) {
-        setForms([...fRes.forms].sort((a, b) => Number(b.id) - Number(a.id)));
-      }
-      if (bRes.ok && Array.isArray(bRes.posts)) {
-        setPosts([...bRes.posts].sort((a, b) => Number(b.id) - Number(a.id)));
-      }
+      const nextForms = fRes.ok && Array.isArray(fRes.forms)
+        ? [...fRes.forms].sort((a, b) => Number(b.id) - Number(a.id))
+        : null;
+      const nextPosts = bRes.ok && Array.isArray(bRes.posts)
+        ? [...bRes.posts].sort((a, b) => Number(b.id) - Number(a.id))
+        : null;
+      const nextUsers = uRes.ok && Array.isArray(uRes.users) ? uRes.users : null;
+      const nextInquiries = iRes.ok && Array.isArray(iRes.inquiries) ? iRes.inquiries : null;
+
+      if (nextForms) setForms(nextForms);
+      if (nextPosts) setPosts(nextPosts);
       if (cRes.ok) {
         if (Array.isArray(cRes.library)) {
           setRawLibraryCategories([...cRes.library].sort((a, b) => Number(b.id) - Number(a.id)));
@@ -292,8 +318,10 @@ export default function AdminDashboardPage() {
           setRawBlogCategories([...cRes.blog].sort((a, b) => Number(b.id) - Number(a.id)));
         }
       }
-      if (uRes.ok && Array.isArray(uRes.users)) setUsers(uRes.users);
-      if (iRes.ok && Array.isArray(iRes.inquiries)) setInquiries(iRes.inquiries);
+      if (nextUsers) setUsers(nextUsers);
+      if (nextInquiries) setInquiries(nextInquiries);
+
+      let resolvedEmailSettings = null;
       if (eRes.ok && eRes.settings) {
         const normalizedProvider =
           eRes.settings.provider === 'smtp'
@@ -301,9 +329,41 @@ export default function AdminDashboardPage() {
             : eRes.settings.provider === 'resend' && eRes.settings.smtp_host
               ? 'smtp'
               : 'mailto';
-        setEmailSettings((prev) => ({ ...prev, ...eRes.settings, provider: normalizedProvider }));
+        resolvedEmailSettings = { ...eRes.settings, provider: normalizedProvider };
+        setEmailSettings((prev) => ({ ...prev, ...resolvedEmailSettings }));
       } else if (eRes.ok && eRes.recipient_email) {
+        resolvedEmailSettings = { recipient_email: eRes.recipient_email };
         setEmailSettings((prev) => ({ ...prev, recipient_email: eRes.recipient_email }));
+      }
+
+      if (isAdmin) {
+        setLoadingBackups(true);
+        try {
+          const bkRes = await adminFetch('/api/database/backups');
+          if (bkRes.ok) {
+            const bkData = await bkRes.json().catch(() => ({}));
+            if (bkData.ok) {
+              setSavedBackups(Array.isArray(bkData.backups) ? bkData.backups : []);
+              if (Number.isFinite(Number(bkData.dbSizeBytes))) {
+                setDbSizeBytes(Number(bkData.dbSizeBytes));
+              }
+            }
+          } else if (bkRes.status === 404) {
+            setSavedBackups(loadLocalSavedBackups());
+            const estSql = buildLocalBackupSql({
+              forms: nextForms || [],
+              posts: nextPosts || [],
+              users: nextUsers || [],
+              inquiries: nextInquiries || [],
+              emailSettings: resolvedEmailSettings || {},
+            });
+            setDbSizeBytes(getUtf8ByteLength(estSql));
+          }
+        } catch {
+          setSavedBackups(loadLocalSavedBackups());
+        } finally {
+          setLoadingBackups(false);
+        }
       }
     } finally {
       setLoading(false);
@@ -313,6 +373,50 @@ export default function AdminDashboardPage() {
   useEffect(() => {
     if (currentUser) fetchAll();
   }, [currentUser, fetchAll]);
+
+  // Lock Chrome Back / Forward arrows while signed into the Admin Portal
+  useEffect(() => {
+    const handlePageShow = (event) => {
+      if (event.persisted && !getAdminToken()) {
+        setCurrentUser(null);
+      }
+    };
+    window.addEventListener('pageshow', handlePageShow);
+
+    if (!currentUser) {
+      setAdminNavLocked(false);
+      return () => {
+        window.removeEventListener('pageshow', handlePageShow);
+      };
+    }
+
+    setAdminNavLocked(true);
+    const lockedUrl = window.location.pathname.startsWith('/admin')
+      ? `${window.location.pathname}${window.location.search}`
+      : '/admin';
+
+    // Replace current entry & push sentinel so Forward arrow is cleared and Back stays in /admin
+    window.history.replaceState({ ...(window.history.state || {}), admNavLock: 'base' }, '', lockedUrl);
+    window.history.pushState({ ...(window.history.state || {}), admNavLock: 'active' }, '', lockedUrl);
+
+    const handlePopState = () => {
+      if (!getAdminToken()) return;
+      if (window.location.pathname.startsWith('/admin')) {
+        window.history.pushState({ ...(window.history.state || {}), admNavLock: 'active' }, '', lockedUrl);
+      }
+      const now = Date.now();
+      if (now - lastNavBlockToastRef.current > 2500) {
+        lastNavBlockToastRef.current = now;
+        showToast('Browser Back/Forward is disabled while logged in. Use Sign Out to exit.');
+      }
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+      window.removeEventListener('pageshow', handlePageShow);
+    };
+  }, [currentUser, showToast]);
 
   // ==================== AUTH HANDLERS ====================
   const handleLogin = async (e) => {
@@ -337,6 +441,12 @@ export default function AdminDashboardPage() {
           user: data.user,
           remember: rememberMe,
         });
+        setAdminNavLocked(true);
+        const lockedUrl = window.location.pathname.startsWith('/admin')
+          ? `${window.location.pathname}${window.location.search}`
+          : '/admin';
+        window.history.replaceState({ ...(window.history.state || {}), admNavLock: 'base' }, '', lockedUrl);
+        window.history.pushState({ ...(window.history.state || {}), admNavLock: 'active' }, '', lockedUrl);
         setLoginPass('');
         setShowLoginPass(false);
         setCurrentUser(data.user);
@@ -365,6 +475,10 @@ export default function AdminDashboardPage() {
       // Still clear client token even if server is offline
     } finally {
       clearAdminSession({ clearRemember: true });
+      setAdminNavLocked(false);
+      // Clear forward history so browser Back/Forward cannot re-open the signed-out dashboard
+      window.history.replaceState({ admSignedOut: true }, '', '/admin');
+      window.history.pushState({ admSignedOut: 'guard' }, '', '/admin');
       setLogoutModalOpen(false);
       setCurrentUser(null);
       setLoginUser('');
@@ -619,7 +733,7 @@ export default function AdminDashboardPage() {
     }
   };
 
-  // ==================== DATABASE BACKUP HANDLER ====================
+  // ==================== DATABASE BACKUP & RESTORE HANDLERS ====================
   const handleBackupDatabase = async () => {
     if (!isAdmin) {
       showToast('Only Admin users can back up the database.', true);
@@ -627,12 +741,12 @@ export default function AdminDashboardPage() {
     }
     setBackingUpDb(true);
     try {
-      const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-      const defaultFilename = `shipmate_db_backup_${stamp}.sql`;
+      const defaultFilename = formatBackupFilename(new Date());
       const res = await adminFetch('/api/database/backup');
       if (res.status === 404) {
         const localSql = buildLocalBackupSql({ forms, posts, users, inquiries, emailSettings });
         triggerSqlDownload(localSql, defaultFilename);
+        setDbSizeBytes(getUtf8ByteLength(localSql));
         showToast(`Database backup downloaded (${defaultFilename})`);
         return;
       }
@@ -640,11 +754,137 @@ export default function AdminDashboardPage() {
       if (!res.ok || !data.ok) throw new Error(data.error || 'Database backup failed.');
       const filename = data.filename || defaultFilename;
       triggerSqlDownload(data.sql, filename);
+      if (Number.isFinite(Number(data.size_bytes))) {
+        setDbSizeBytes((prev) => prev || Number(data.size_bytes));
+      }
       showToast(`Database backup downloaded (${filename})`);
     } catch (err) {
       showToast(err.message || 'Database backup failed.', true);
     } finally {
       setBackingUpDb(false);
+    }
+  };
+
+  const handleSaveBackupNow = async () => {
+    if (!isAdmin) {
+      showToast('Only Admin users can create database backups.', true);
+      return;
+    }
+    setSavingBackup(true);
+    try {
+      const res = await adminFetch('/api/database/backups', { method: 'POST' });
+      if (res.status === 404) {
+        const now = new Date();
+        const sql = buildLocalBackupSql({ forms, posts, users, inquiries, emailSettings });
+        const sizeBytes = getUtf8ByteLength(sql);
+        const localEntry = {
+          id: `local-${Date.now()}`,
+          filename: formatBackupFilename(now),
+          size_bytes: sizeBytes,
+          created_at: now.toISOString(),
+          sql_content: sql,
+          is_local: true,
+        };
+        const updated = [localEntry, ...loadLocalSavedBackups()];
+        saveLocalSavedBackups(updated);
+        setSavedBackups(updated);
+        setDbSizeBytes(sizeBytes);
+        showToast(`Saved backup snapshot (${localEntry.filename})`);
+        return;
+      }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) throw new Error(data.error || 'Failed to save database backup.');
+      if (data.backup) {
+        setSavedBackups((prev) => [data.backup, ...prev.filter((b) => b.id !== data.backup.id)]);
+      }
+      if (Number.isFinite(Number(data.dbSizeBytes))) {
+        setDbSizeBytes(Number(data.dbSizeBytes));
+      }
+      showToast(`Saved backup (${data.backup?.filename || 'database snapshot'})`);
+    } catch (err) {
+      showToast(err.message || 'Failed to save database backup.', true);
+    } finally {
+      setSavingBackup(false);
+    }
+  };
+
+  const handleDownloadSavedBackup = async (backup) => {
+    if (!backup) return;
+    setDownloadingBackupId(backup.id);
+    try {
+      if (backup.is_local && backup.sql_content) {
+        triggerSqlDownload(backup.sql_content, backup.filename);
+        showToast(`Downloaded backup (${backup.filename})`);
+        return;
+      }
+      const res = await adminFetch(`/api/database/backups/${backup.id}/download`);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok || typeof data.sql !== 'string') {
+        throw new Error(data.error || 'Failed to download saved backup.');
+      }
+      triggerSqlDownload(data.sql, data.filename || backup.filename);
+      showToast(`Downloaded backup (${data.filename || backup.filename})`);
+    } catch (err) {
+      showToast(err.message || 'Failed to download backup.', true);
+    } finally {
+      setDownloadingBackupId(null);
+    }
+  };
+
+  const handleSelectRestoreFile = async (file) => {
+    if (!isAdmin) {
+      showToast('Only Admin users can restore the database.', true);
+      return;
+    }
+    try {
+      const sql = await file.text();
+      if (!sql.trim()) {
+        showToast('Selected backup file is empty.', true);
+        return;
+      }
+      setRestoreTarget({
+        mode: 'file',
+        filename: file.name,
+        sql,
+        sizeBytes: file.size || getUtf8ByteLength(sql),
+      });
+    } catch {
+      showToast('Could not read the selected backup file.', true);
+    }
+  };
+
+  const handleConfirmRestore = async () => {
+    if (!restoreTarget) return;
+    setRestoringDb(true);
+    try {
+      const payload =
+        restoreTarget.mode === 'saved'
+          ? restoreTarget.backup?.is_local
+            ? { sql: restoreTarget.backup.sql_content, filename: restoreTarget.backup.filename }
+            : { backupId: restoreTarget.backup.id }
+          : { sql: restoreTarget.sql, filename: restoreTarget.filename };
+
+      const res = await adminFetch('/api/database/restore', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (res.status === 404) {
+        throw new Error(
+          'Database restore endpoint is not deployed on the remote API yet. Deploy cloudflare-api or start the local server to enable live restores.'
+        );
+      }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) throw new Error(data.error || 'Database restore failed.');
+
+      const sourceLabel = data.restoredFrom || restoreTarget.filename || restoreTarget.backup?.filename;
+      setRestoreTarget(null);
+      showToast(`Database restored successfully from ${sourceLabel}`);
+      await fetchAll();
+    } catch (err) {
+      showToast(err.message || 'Database restore failed.', true);
+    } finally {
+      setRestoringDb(false);
     }
   };
 
@@ -857,6 +1097,14 @@ export default function AdminDashboardPage() {
     setDeleting(true);
     try {
       const { type, item } = deleteTarget;
+      if (type === 'backup' && item.is_local) {
+        const remaining = loadLocalSavedBackups().filter((b) => b.id !== item.id);
+        saveLocalSavedBackups(remaining);
+        setSavedBackups(remaining);
+        showToast(`Deleted saved backup "${item.filename}"`);
+        setDeleteTarget(null);
+        return;
+      }
       const endpoint =
         type === 'form'
           ? `/api/library/forms/${item.id}`
@@ -864,7 +1112,9 @@ export default function AdminDashboardPage() {
             ? `/api/blog/posts/${item.id}`
             : type === 'inquiry'
               ? `/api/inquiries/hazdox/${item.id}`
-              : `/api/users/${item.id}`;
+              : type === 'backup'
+                ? `/api/database/backups/${item.id}`
+                : `/api/users/${item.id}`;
       const res = await adminFetch(endpoint, { method: 'DELETE' });
       const data = await res.json();
       if (!res.ok || !data.ok) throw new Error(data.error || 'Delete failed.');
@@ -875,9 +1125,19 @@ export default function AdminDashboardPage() {
             ? `Deleted blog post "${item.title}"`
             : type === 'inquiry'
               ? `Deleted HazDox inquiry from "${item.full_name}"`
-              : `Deleted user "${item.full_name}"`
+              : type === 'backup'
+                ? `Deleted saved backup "${item.filename}"`
+                : `Deleted user "${item.full_name}"`
       );
       if (type === 'inquiry' && selectedInquiry?.id === item.id) setSelectedInquiry(null);
+      if (type === 'backup') {
+        setSavedBackups((prev) => prev.filter((b) => b.id !== item.id));
+        if (Number.isFinite(Number(data.dbSizeBytes))) {
+          setDbSizeBytes(Number(data.dbSizeBytes));
+        }
+        setDeleteTarget(null);
+        return;
+      }
       setDeleteTarget(null);
       await fetchAll();
     } catch (err) {
@@ -1195,7 +1455,16 @@ export default function AdminDashboardPage() {
               isAdmin={isAdmin}
               emailSettings={emailSettings}
               setEmailSettings={setEmailSettings}
+              formsCount={forms.length}
+              postsCount={posts.length}
               inquiriesCount={inquiries.length}
+              usersCount={users.length}
+              dbSizeBytes={dbSizeBytes}
+              savedBackups={savedBackups}
+              loadingBackups={loadingBackups}
+              savingBackup={savingBackup}
+              downloadingBackupId={downloadingBackupId}
+              restoringDb={restoringDb}
               savingEmailSettings={savingEmailSettings}
               testingEmail={testingEmail}
               backingUpDb={backingUpDb}
@@ -1203,6 +1472,11 @@ export default function AdminDashboardPage() {
               onApplyGmailSmtpPreset={applyGmailSmtpPreset}
               onSendTestEmail={handleSendTestEmail}
               onBackupDatabase={handleBackupDatabase}
+              onSaveBackupNow={handleSaveBackupNow}
+              onDownloadSavedBackup={handleDownloadSavedBackup}
+              onRestoreSavedBackup={(backup) => setRestoreTarget({ mode: 'saved', backup })}
+              onRestoreFromFile={handleSelectRestoreFile}
+              onDeleteSavedBackup={(backup) => setDeleteTarget({ type: 'backup', item: backup })}
               onViewInquiries={() => setActiveTab('inquiries')}
             />
           )}
@@ -1304,6 +1578,13 @@ export default function AdminDashboardPage() {
         deleting={deleting}
         onClose={() => setDeleteTarget(null)}
         onConfirm={confirmDelete}
+      />
+
+      <RestoreConfirmModal
+        restoreTarget={restoreTarget}
+        restoring={restoringDb}
+        onClose={() => setRestoreTarget(null)}
+        onConfirm={handleConfirmRestore}
       />
 
       <LogoutConfirmModal

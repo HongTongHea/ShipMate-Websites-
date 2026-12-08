@@ -2,6 +2,7 @@ const TOKEN_KEY = 'shipmate_admin_token';
 const USER_KEY = 'shipmate_admin_user';
 const REMEMBER_PREF_KEY = 'shipmate_admin_remember';
 const REMEMBER_USER_KEY = 'shipmate_admin_remember_user';
+const NAV_LOCK_KEY = 'shipmate_admin_nav_lock';
 
 export function getAdminToken() {
   try {
@@ -86,11 +87,14 @@ export function updateStoredAdminUser(user) {
 }
 
 export function clearAdminSession(options = {}) {
+  memoryNavLocked = false;
   try {
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(USER_KEY);
     sessionStorage.removeItem(TOKEN_KEY);
     sessionStorage.removeItem(USER_KEY);
+    sessionStorage.removeItem(NAV_LOCK_KEY);
+    if (typeof document !== 'undefined') delete document.documentElement.dataset.adminLocked;
     if (options.clearRemember) {
       localStorage.removeItem(REMEMBER_PREF_KEY);
       localStorage.removeItem(REMEMBER_USER_KEY);
@@ -103,4 +107,29 @@ export function clearAdminSession(options = {}) {
 export function getAdminAuthHeaders(extraHeaders = {}) {
   const token = getAdminToken();
   return token ? { ...extraHeaders, Authorization: `Bearer ${token}` } : { ...extraHeaders };
+}
+
+let memoryNavLocked = false;
+
+export function setAdminNavLocked(locked) {
+  memoryNavLocked = Boolean(locked);
+  try {
+    if (locked) {
+      sessionStorage.setItem(NAV_LOCK_KEY, '1');
+      if (typeof document !== 'undefined') document.documentElement.dataset.adminLocked = '1';
+    } else {
+      sessionStorage.removeItem(NAV_LOCK_KEY);
+      if (typeof document !== 'undefined') delete document.documentElement.dataset.adminLocked;
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function isAdminNavLocked() {
+  try {
+    return Boolean(getAdminToken()) && (memoryNavLocked || sessionStorage.getItem(NAV_LOCK_KEY) === '1');
+  } catch {
+    return memoryNavLocked && Boolean(getAdminToken());
+  }
 }

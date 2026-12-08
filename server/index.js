@@ -498,6 +498,21 @@ async function initDatabase() {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `);
 
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS database_backups (
+      id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+      filename VARCHAR(180) NOT NULL,
+      size_bytes INT UNSIGNED NOT NULL DEFAULT 0,
+      sql_content LONGTEXT NOT NULL,
+      counts_json TEXT NOT NULL,
+      created_by VARCHAR(120) NOT NULL DEFAULT '',
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (id),
+      UNIQUE KEY uniq_backup_filename (filename),
+      KEY idx_backup_created (created_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `);
+
   // Seed default email settings row if missing
   await pool.query(
     `INSERT IGNORE INTO email_settings
@@ -893,7 +908,7 @@ async function dispatchRealEmail(settings, { to, replyTo, subject, text, html })
 
 const app = express();
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: '25mb' }));
 app.use('/uploads', express.static(UPLOADS_ROOT));
 
 // Health & Summary
@@ -2293,7 +2308,10 @@ app.delete('/api/inquiries/hazdox/:id', requireAdminAuth, requirePermission('del
   }
 });
 
-// ==================== DATABASE BACKUP (SQL EXPORT) ====================
+// ==================== DATABASE BACKUP & RESTORE (SQL) ====================
+const BACKUP_TABLES = ['admin_users', 'categories', 'library_forms', 'blog_posts', 'email_settings', 'hazdox_inquiries'];
+const ALLOWED_BACKUP_TABLE_SET = new Set(BACKUP_TABLES);
+
 function escapeMySqlLiteral(value) {
   if (value === null || value === undefined) return 'NULL';
   if (typeof value === 'boolean') return value ? '1' : '0';
@@ -2310,70 +2328,481 @@ function escapeMySqlLiteral(value) {
     .replace(/\0/g, '\\0')}'`;
 }
 
+function formatBackupFilename(date = new Date()) {
+  const pad = (n) => String(n).padStart(2, '0');
+  return `shipmate-db-backup-${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}-${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}.sql`;
+}
+
+async function generateMySqlBackupDump(db) {
+  const now = new Date();
+  const filename = formatBackupFilename(now);
+  const lines = [
+    '-- ============================================================================',
+    `-- ShipMate, Inc. Database Backup (${DB_CONFIG.database})`,
+    `-- Generated at: ${now.toISOString()}`,
+    '-- ============================================================================',
+    'SET FOREIGN_KEY_CHECKS = 0;',
+    '',
+  ];
+  const counts = {};
+
+  for (const table of BACKUP_TABLES) {
+    const [[createRow]] = await db.query(`SHOW CREATE TABLE \`${table}\``);
+    const createSql = createRow?.['Create Table'] || createRow?.['Create View'] || '';
+    const [rows] = await db.query(`SELECT * FROM \`${table}\``);
+    counts[table] = rows.length;
+
+    lines.push(`-- Table: ${table} (${rows.length} rows)`);
+    if (createSql) {
+      lines.push(`${createSql.replace(/^CREATE TABLE /i, 'CREATE TABLE IF NOT EXISTS ')};`);
+    }
+    lines.push(`DELETE FROM \`${table}\`;`);
+
+    if (rows.length > 0) {
+      const columns = Object.keys(rows[0]);
+      const colList = columns.map((c) => `\`${c}\``).join(', ');
+      for (const row of rows) {
+        const vals = columns.map((col) => {
+          if (table === 'admin_users' && (col === 'auth_token' || col === 'token_expires_at')) {
+            return 'NULL';
+          }
+          return escapeMySqlLiteral(row[col]);
+        });
+        lines.push(`INSERT INTO \`${table}\` (${colList}) VALUES (${vals.join(', ')});`);
+      }
+    }
+    lines.push('');
+  }
+
+  lines.push('SET FOREIGN_KEY_CHECKS = 1;');
+  lines.push('');
+
+  const sql = lines.join('\n');
+  const sizeBytes = Buffer.byteLength(sql, 'utf8');
+  return { filename, generatedAt: now.toISOString(), counts, sql, sizeBytes };
+}
+
+async function getMySqlDatabaseStats(db) {
+  const counts = {};
+  for (const table of BACKUP_TABLES) {
+    const [[row]] = await db.query(`SELECT COUNT(*) AS cnt FROM \`${table}\``);
+    counts[table] = Number(row?.cnt || 0);
+  }
+
+  let dbSizeBytes = 0;
+  try {
+    const [[sizeRow]] = await db.query(
+      `SELECT COALESCE(SUM(data_length + index_length), 0) AS bytes
+       FROM information_schema.TABLES
+       WHERE table_schema = ? AND table_name <> 'database_backups'`,
+      [DB_CONFIG.database]
+    );
+    dbSizeBytes = Number(sizeRow?.bytes || 0);
+  } catch {
+    dbSizeBytes = 0;
+  }
+  if (!dbSizeBytes) {
+    const dump = await generateMySqlBackupDump(db);
+    dbSizeBytes = dump.sizeBytes;
+  }
+  return { dbSizeBytes, counts };
+}
+
+function splitSqlStatementsForMySql(rawSql, isSqliteDump) {
+  const statements = [];
+  let current = '';
+  let inSingle = false;
+  let inDouble = false;
+  let inBacktick = false;
+  let inLineComment = false;
+  let inBlockComment = false;
+
+  for (let i = 0; i < rawSql.length; i++) {
+    const ch = rawSql[i];
+    const next = rawSql[i + 1] || '';
+
+    if (inLineComment) {
+      if (ch === '\n') inLineComment = false;
+      continue;
+    }
+    if (inBlockComment) {
+      if (ch === '*' && next === '/') {
+        inBlockComment = false;
+        i++;
+      }
+      continue;
+    }
+    if (!inSingle && !inDouble && !inBacktick) {
+      if (ch === '-' && next === '-') {
+        inLineComment = true;
+        i++;
+        continue;
+      }
+      if (ch === '/' && next === '*') {
+        inBlockComment = true;
+        i++;
+        continue;
+      }
+    }
+
+    if (inSingle) {
+      if (isSqliteDump) {
+        if (ch === '\\') {
+          current += '\\\\';
+          continue;
+        }
+        if (ch === "'" && next === "'") {
+          current += "''";
+          i++;
+          continue;
+        }
+        if (ch === "'") inSingle = false;
+        current += ch;
+        continue;
+      }
+      if (ch === '\\' && i + 1 < rawSql.length) {
+        current += ch + next;
+        i++;
+        continue;
+      }
+      if (ch === "'" && next === "'") {
+        current += "''";
+        i++;
+        continue;
+      }
+      if (ch === "'") inSingle = false;
+      current += ch;
+      continue;
+    }
+
+    if (inDouble) {
+      if (ch === '"') {
+        inDouble = false;
+        current += '`';
+        continue;
+      }
+      current += ch;
+      continue;
+    }
+
+    if (inBacktick) {
+      if (ch === '`') inBacktick = false;
+      current += ch;
+      continue;
+    }
+
+    if (ch === "'") {
+      inSingle = true;
+      current += ch;
+    } else if (ch === '"') {
+      inDouble = true;
+      current += '`';
+    } else if (ch === '`') {
+      inBacktick = true;
+      current += ch;
+    } else if (ch === ';') {
+      const trimmed = current.trim();
+      if (trimmed) statements.push(trimmed);
+      current = '';
+    } else {
+      current += ch;
+    }
+  }
+  const trailing = current.trim();
+  if (trailing) statements.push(trailing);
+  return statements;
+}
+
+function mapMySqlBackupRow(row) {
+  let counts = {};
+  try {
+    counts = JSON.parse(row.counts_json || '{}');
+  } catch {
+    counts = {};
+  }
+  return {
+    id: row.id,
+    filename: row.filename,
+    size_bytes: Number(row.size_bytes || 0),
+    counts,
+    created_by: row.created_by || '',
+    created_at: row.created_at instanceof Date ? row.created_at.toISOString() : row.created_at,
+  };
+}
+
 app.get('/api/database/backup', requireAdminAuth, requireAdminRole, async (req, res) => {
   try {
     const db = await getPool();
-    const tables = ['admin_users', 'categories', 'library_forms', 'blog_posts', 'email_settings', 'hazdox_inquiries'];
-    const now = new Date();
-    const stamp = now.toISOString().replace(/[:.]/g, '-').slice(0, 19);
-    const filename = `shipmate_db_backup_${stamp}.sql`;
-    const lines = [
-      '-- ============================================================================',
-      `-- ShipMate, Inc. Database Backup (${DB_CONFIG.database})`,
-      `-- Generated at: ${now.toISOString()}`,
-      '-- ============================================================================',
-      'SET FOREIGN_KEY_CHECKS = 0;',
-      '',
-    ];
-    const counts = {};
+    const dump = await generateMySqlBackupDump(db);
 
-    for (const table of tables) {
-      const [[createRow]] = await db.query(`SHOW CREATE TABLE \`${table}\``);
-      const createSql = createRow?.['Create Table'] || createRow?.['Create View'] || '';
-      const [rows] = await db.query(`SELECT * FROM \`${table}\``);
-      counts[table] = rows.length;
-
-      lines.push(`-- Table: ${table} (${rows.length} rows)`);
-      if (createSql) {
-        lines.push(`${createSql.replace(/^CREATE TABLE /i, 'CREATE TABLE IF NOT EXISTS ')};`);
-      }
-      lines.push(`DELETE FROM \`${table}\`;`);
-
-      if (rows.length > 0) {
-        const columns = Object.keys(rows[0]);
-        const colList = columns.map((c) => `\`${c}\``).join(', ');
-        for (const row of rows) {
-          const vals = columns.map((col) => {
-            if (table === 'admin_users' && (col === 'auth_token' || col === 'token_expires_at')) {
-              return 'NULL';
-            }
-            return escapeMySqlLiteral(row[col]);
-          });
-          lines.push(`INSERT INTO \`${table}\` (${colList}) VALUES (${vals.join(', ')});`);
-        }
-      }
-      lines.push('');
-    }
-
-    lines.push('SET FOREIGN_KEY_CHECKS = 1;');
-    lines.push('');
-
-    const sql = lines.join('\n');
     if (String(req.query.download || '') === '1') {
       res.setHeader('Content-Type', 'application/sql; charset=utf-8');
-      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-      return res.send(sql);
+      res.setHeader('Content-Disposition', `attachment; filename="${dump.filename}"`);
+      return res.send(dump.sql);
     }
 
     res.json({
       ok: true,
-      filename,
-      generatedAt: now.toISOString(),
-      counts,
-      sql,
+      filename: dump.filename,
+      generatedAt: dump.generatedAt,
+      size_bytes: dump.sizeBytes,
+      counts: dump.counts,
+      sql: dump.sql,
     });
   } catch (err) {
     res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+app.get('/api/database/backups', requireAdminAuth, requireAdminRole, async (req, res) => {
+  try {
+    const db = await getPool();
+    const [stats, [rows]] = await Promise.all([
+      getMySqlDatabaseStats(db),
+      db.query(
+        'SELECT id, filename, size_bytes, counts_json, created_by, created_at FROM database_backups ORDER BY id DESC LIMIT 50'
+      ),
+    ]);
+    res.json({
+      ok: true,
+      dbSizeBytes: stats.dbSizeBytes,
+      counts: stats.counts,
+      backups: rows.map(mapMySqlBackupRow),
+    });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+app.post('/api/database/backups', requireAdminAuth, requireAdminRole, async (req, res) => {
+  try {
+    const db = await getPool();
+    const dump = await generateMySqlBackupDump(db);
+    const createdBy = req.adminUser?.full_name || req.adminUser?.username || 'Admin';
+
+    let uniqueFilename = dump.filename;
+    const [existing] = await db.query('SELECT id FROM database_backups WHERE filename = ? LIMIT 1', [uniqueFilename]);
+    if (existing.length > 0) {
+      uniqueFilename = uniqueFilename.replace(/\.sql$/i, `-${Date.now().toString().slice(-3)}.sql`);
+    }
+
+    const [insertRes] = await db.query(
+      'INSERT INTO database_backups (filename, size_bytes, sql_content, counts_json, created_by) VALUES (?, ?, ?, ?, ?)',
+      [uniqueFilename, dump.sizeBytes, dump.sql, JSON.stringify(dump.counts), createdBy]
+    );
+    const [[createdRow]] = await db.query(
+      'SELECT id, filename, size_bytes, counts_json, created_by, created_at FROM database_backups WHERE id = ?',
+      [insertRes.insertId]
+    );
+    const stats = await getMySqlDatabaseStats(db);
+
+    res.status(201).json({
+      ok: true,
+      backup: mapMySqlBackupRow(createdRow),
+      dbSizeBytes: stats.dbSizeBytes,
+      counts: stats.counts,
+    });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+app.get('/api/database/backups/:id/download', requireAdminAuth, requireAdminRole, async (req, res) => {
+  try {
+    const db = await getPool();
+    const id = Number(req.params.id);
+    const [[row]] = await db.query(
+      'SELECT id, filename, size_bytes, sql_content, created_at FROM database_backups WHERE id = ? LIMIT 1',
+      [id]
+    );
+    if (!row) {
+      return res.status(404).json({ ok: false, error: 'Saved backup not found.' });
+    }
+    if (String(req.query.download || '') === '1') {
+      res.setHeader('Content-Type', 'application/sql; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="${row.filename}"`);
+      return res.send(row.sql_content);
+    }
+    res.json({
+      ok: true,
+      id: row.id,
+      filename: row.filename,
+      size_bytes: Number(row.size_bytes || 0),
+      sql: row.sql_content,
+      created_at: row.created_at instanceof Date ? row.created_at.toISOString() : row.created_at,
+    });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+app.delete('/api/database/backups/:id', requireAdminAuth, requireAdminRole, async (req, res) => {
+  try {
+    const db = await getPool();
+    const id = Number(req.params.id);
+    const [delRes] = await db.query('DELETE FROM database_backups WHERE id = ?', [id]);
+    if (!delRes.affectedRows) {
+      return res.status(404).json({ ok: false, error: 'Saved backup not found.' });
+    }
+    const stats = await getMySqlDatabaseStats(db);
+    res.json({ ok: true, deletedId: id, dbSizeBytes: stats.dbSizeBytes, counts: stats.counts });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+app.post('/api/database/restore', requireAdminAuth, requireAdminRole, async (req, res) => {
+  const db = await getPool();
+  const conn = await db.getConnection();
+  try {
+    let sqlText = '';
+    let sourceName = String(req.body?.filename || 'uploaded-backup.sql');
+
+    if (req.body?.backupId !== undefined && req.body?.backupId !== null && req.body?.backupId !== '') {
+      const [[backupRow]] = await conn.query(
+        'SELECT id, filename, sql_content FROM database_backups WHERE id = ? LIMIT 1',
+        [Number(req.body.backupId)]
+      );
+      if (!backupRow) {
+        return res.status(404).json({ ok: false, error: 'Saved backup not found.' });
+      }
+      sqlText = String(backupRow.sql_content || '');
+      sourceName = backupRow.filename;
+    } else {
+      sqlText = String(req.body?.sql || '');
+    }
+
+    if (!sqlText.trim()) {
+      return res.status(400).json({ ok: false, error: 'Backup file is empty or invalid.' });
+    }
+
+    const isSqliteDump = /PRAGMA\s+foreign_keys/i.test(sqlText) && !/SET\s+FOREIGN_KEY_CHECKS/i.test(sqlText);
+    const allStatements = splitSqlStatementsForMySql(sqlText, isSqliteDump);
+    const executableStatements = [];
+    const touchedTables = new Set();
+
+    for (const stmt of allStatements) {
+      const upper = stmt.replace(/\s+/g, ' ').trim().toUpperCase();
+      if (
+        !upper ||
+        upper.startsWith('PRAGMA ') ||
+        upper.startsWith('SET ') ||
+        upper.startsWith('CREATE DATABASE ') ||
+        upper.startsWith('USE ') ||
+        upper.startsWith('CREATE TABLE ') ||
+        upper.startsWith('CREATE INDEX ') ||
+        upper === 'BEGIN' ||
+        upper === 'BEGIN TRANSACTION' ||
+        upper === 'COMMIT'
+      ) {
+        continue;
+      }
+
+      const delMatch = stmt.match(/^DELETE\s+FROM\s+`?([a-zA-Z0-9_]+)`?\s*$/i);
+      if (delMatch) {
+        const tbl = delMatch[1].toLowerCase();
+        if (!ALLOWED_BACKUP_TABLE_SET.has(tbl)) {
+          return res.status(400).json({ ok: false, error: `Unsupported table in backup: ${tbl}` });
+        }
+        touchedTables.add(tbl);
+        executableStatements.push(`DELETE FROM \`${tbl}\``);
+        continue;
+      }
+
+      const insMatch = stmt.match(/^INSERT\s+(?:(?:OR\s+REPLACE|OR\s+IGNORE|IGNORE)\s+)?INTO\s+`?([a-zA-Z0-9_]+)`?/i);
+      if (insMatch) {
+        const tbl = insMatch[1].toLowerCase();
+        if (!ALLOWED_BACKUP_TABLE_SET.has(tbl)) {
+          return res.status(400).json({ ok: false, error: `Unsupported table in backup: ${tbl}` });
+        }
+        touchedTables.add(tbl);
+        const normalizedInsert = stmt
+          .replace(/^INSERT\s+OR\s+REPLACE\s+INTO/i, 'REPLACE INTO')
+          .replace(/^INSERT\s+OR\s+IGNORE\s+INTO/i, 'INSERT IGNORE INTO');
+        executableStatements.push(normalizedInsert);
+        continue;
+      }
+
+      return res.status(400).json({
+        ok: false,
+        error: 'Backup file contains unsupported SQL statements. Only ShipMate SQL backup files are allowed.',
+      });
+    }
+
+    if (executableStatements.length === 0) {
+      return res.status(400).json({
+        ok: false,
+        error: 'No valid ShipMate database records were found in this backup file.',
+      });
+    }
+
+    const currentToken = extractAuthToken(req);
+    const currentExpiresAt = req.adminUser?.token_expires_at || new Date(Date.now() + 12 * 60 * 60 * 1000);
+    const currentUsername = req.adminUser?.username || '';
+    const currentEmail = req.adminUser?.email || '';
+
+    const preDeletes = [];
+    for (const tbl of touchedTables) {
+      const hasDelete = executableStatements.some((s) => s.toUpperCase() === `DELETE FROM \`${tbl.toUpperCase()}\``);
+      if (!hasDelete) {
+        preDeletes.push(`DELETE FROM \`${tbl}\``);
+      }
+    }
+
+    const finalStatements = [...preDeletes, ...executableStatements];
+
+    await conn.beginTransaction();
+    await conn.query('SET FOREIGN_KEY_CHECKS = 0');
+    for (const stmt of finalStatements) {
+      await conn.query(stmt);
+    }
+    await conn.query('SET FOREIGN_KEY_CHECKS = 1');
+
+    if (currentToken) {
+      const [[restoredSelf]] = await conn.query(
+        'SELECT id FROM admin_users WHERE LOWER(username) = LOWER(?) OR LOWER(email) = LOWER(?) LIMIT 1',
+        [currentUsername, currentEmail]
+      );
+      if (restoredSelf) {
+        await conn.query('UPDATE admin_users SET auth_token = ?, token_expires_at = ? WHERE id = ?', [
+          currentToken,
+          currentExpiresAt,
+          restoredSelf.id,
+        ]);
+      } else {
+        const [[fallbackAdmin]] = await conn.query(
+          "SELECT id FROM admin_users WHERE role = 'Admin' AND status = 'Active' ORDER BY id ASC LIMIT 1"
+        );
+        if (fallbackAdmin) {
+          await conn.query('UPDATE admin_users SET auth_token = ?, token_expires_at = ? WHERE id = ?', [
+            currentToken,
+            currentExpiresAt,
+            fallbackAdmin.id,
+          ]);
+        }
+      }
+    }
+
+    await conn.commit();
+
+    const stats = await getMySqlDatabaseStats(db);
+    res.json({
+      ok: true,
+      restoredFrom: sourceName,
+      statementsExecuted: finalStatements.length,
+      tablesRestored: Array.from(touchedTables),
+      dbSizeBytes: stats.dbSizeBytes,
+      counts: stats.counts,
+    });
+  } catch (err) {
+    try {
+      await conn.rollback();
+    } catch {
+      // ignore rollback error
+    }
+    res.status(500).json({ ok: false, error: err.message });
+  } finally {
+    conn.release();
   }
 });
 

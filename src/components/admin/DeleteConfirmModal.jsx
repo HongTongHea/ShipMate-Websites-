@@ -1,4 +1,5 @@
-import { CancelIcon, TrashIcon } from '../Icons';
+import { CancelIcon, DatabaseIcon, TrashIcon } from '../Icons';
+import { formatBackupTimestamp, formatBytes } from './adminBackup';
 import { getInitials } from './adminConstants';
 
 export default function DeleteConfirmModal({ deleteTarget, deleting, onClose, onConfirm }) {
@@ -28,7 +29,9 @@ export default function DeleteConfirmModal({ deleteTarget, deleting, onClose, on
                         : deleteTarget.item?.inquiry_type === 'contact'
                           ? 'Delete Contact Message?'
                           : 'Delete HazDox Inquiry?')
-                      : 'Delete Staff User?'}
+                      : deleteTarget.type === 'backup'
+                        ? 'Delete Saved Backup?'
+                        : 'Delete Staff User?'}
               </h3>
             </div>
             <button className="icon-btn" type="button" disabled={deleting} onClick={onClose} aria-label="Close modal">
@@ -45,7 +48,9 @@ export default function DeleteConfirmModal({ deleteTarget, deleting, onClose, on
                   ? 'blog post'
                   : deleteTarget.type === 'inquiry'
                     ? 'inquiry message'
-                    : 'user account'}{' '}
+                    : deleteTarget.type === 'backup'
+                      ? 'saved database backup'
+                      : 'user account'}{' '}
               and cannot be undone.
             </p>
 
@@ -81,6 +86,20 @@ export default function DeleteConfirmModal({ deleteTarget, deleting, onClose, on
                     <strong style={{ color: 'var(--text-heading)', display: 'block' }}>{deleteTarget.item.full_name}</strong>
                     <span className="mono text-muted" style={{ fontSize: '0.76rem' }}>
                       {deleteTarget.item.sender_email} &bull; {deleteTarget.item.product_tier} Products
+                    </span>
+                  </div>
+                </>
+              ) : deleteTarget.type === 'backup' ? (
+                <>
+                  <div className="adm-user-avatar" style={{ background: '#1E293B', color: '#818CF8' }}>
+                    <DatabaseIcon size={18} />
+                  </div>
+                  <div style={{ minWidth: 0 }}>
+                    <strong style={{ color: 'var(--text-heading)', display: 'block', wordBreak: 'break-all' }}>
+                      {deleteTarget.item.filename}
+                    </strong>
+                    <span className="mono text-muted" style={{ fontSize: '0.76rem' }}>
+                      {formatBackupTimestamp(deleteTarget.item.created_at)} &bull; {formatBytes(deleteTarget.item.size_bytes)}
                     </span>
                   </div>
                 </>

@@ -83,3 +83,17 @@ CREATE TABLE IF NOT EXISTS `categories` (
   UNIQUE KEY `uniq_scope_slug` (`scope`, `slug`),
   KEY `idx_cat_scope` (`scope`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 5. Saved Database Backups History
+CREATE TABLE IF NOT EXISTS `database_backups` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `filename` VARCHAR(180) NOT NULL,
+  `size_bytes` INT UNSIGNED NOT NULL DEFAULT 0,
+  `sql_content` LONGTEXT NOT NULL,
+  `counts_json` TEXT NOT NULL,
+  `created_by` VARCHAR(120) NOT NULL DEFAULT '',
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_backup_filename` (`filename`),
+  KEY `idx_backup_created` (`created_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

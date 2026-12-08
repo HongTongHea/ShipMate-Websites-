@@ -131,3 +131,15 @@ CREATE TABLE IF NOT EXISTS categories (
   UNIQUE (scope, slug)
 );
 CREATE INDEX IF NOT EXISTS idx_categories_scope ON categories (scope);
+
+-- 9. Saved Database Backups History
+CREATE TABLE IF NOT EXISTS database_backups (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  filename TEXT NOT NULL UNIQUE,
+  size_bytes INTEGER NOT NULL DEFAULT 0,
+  sql_content TEXT NOT NULL,
+  counts_json TEXT NOT NULL DEFAULT '{}',
+  created_by TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_database_backups_created ON database_backups (created_at);

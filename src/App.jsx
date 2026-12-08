@@ -1,4 +1,6 @@
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { useEffect } from 'react';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { isAdminNavLocked } from './utils/adminAuth';
 import Layout from './components/Layout';
 import HomePage from './pages/HomePage';
 import AboutPage from './pages/AboutPage';
@@ -19,6 +21,29 @@ import PrivacyPolicyPage from './pages/PrivacyPolicyPage';
 import AdminDashboardPage from './pages/AdminDashboardPage';
 
 export default function App() {
+  const location = useLocation();
+
+  useEffect(() => {
+    const enforceAdminLock = () => {
+      if (isAdminNavLocked() && !window.location.pathname.startsWith('/admin')) {
+        window.location.replace('/admin');
+      }
+    };
+
+    enforceAdminLock();
+    window.addEventListener('pageshow', enforceAdminLock);
+    window.addEventListener('popstate', enforceAdminLock);
+    return () => {
+      window.removeEventListener('pageshow', enforceAdminLock);
+      window.removeEventListener('popstate', enforceAdminLock);
+    };
+  }, [location.pathname]);
+
+  if (isAdminNavLocked() && !location.pathname.startsWith('/admin')) {
+    window.location.replace('/admin');
+    return null;
+  }
+
   return (
     <Routes>
       <Route element={<Layout />}>

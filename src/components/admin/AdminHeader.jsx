@@ -60,6 +60,8 @@ export default function AdminHeader({
         <Link
           className="btn btn-outline btn-sm adm-header-site-btn"
           to="/"
+          target="_blank"
+          rel="noopener noreferrer"
           aria-label="Open Public Site"
           title="Open Public Site"
         >

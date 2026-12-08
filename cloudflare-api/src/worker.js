@@ -787,6 +787,22 @@ async function ensureSeeded(env) {
     // ignore if column already exists
   }
 
+  // Ensure database_backups table exists
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS database_backups (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        filename TEXT NOT NULL UNIQUE,
+        size_bytes INTEGER NOT NULL DEFAULT 0,
+        sql_content TEXT NOT NULL,
+        counts_json TEXT NOT NULL DEFAULT '{}',
+        created_by TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      )`
+    )
+    .run();
+  await db.prepare('CREATE INDEX IF NOT EXISTS idx_database_backups_created ON database_backups (created_at)').run();
+
   seededIsolate = true;
 }
 
@@ -2513,13 +2529,16 @@ export default {
         }
       }
 
-      // ==================== DATABASE BACKUP (SQL EXPORT) ====================
-      if (method === 'GET' && pathname === '/api/database/backup') {
+      // ==================== DATABASE BACKUP & RESTORE ====================
+      if (pathname.startsWith('/api/database/')) {
         const auth = await requireAdminAuth(request, env, corsHeaders);
         if (auth.error) return auth.error;
         if (auth.user?.role !== 'Admin') {
-          return jsonResponse({ ok: false, error: 'Only Admin users can back up the database.' }, 403, corsHeaders);
+          return jsonResponse({ ok: false, error: 'Only Admin users can manage database backups and restores.' }, 403, corsHeaders);
         }
+
+        const BACKUP_TABLES = ['admin_users', 'categories', 'library_forms', 'blog_posts', 'email_settings', 'hazdox_inquiries'];
+        const ALLOWED_BACKUP_TABLE_SET = new Set(BACKUP_TABLES);
 
         const escapeSqliteLiteral = (value) => {
           if (value === null || value === undefined) return 'NULL';
@@ -2529,65 +2548,470 @@ export default {
           return `'${str.replace(/'/g, "''")}'`;
         };
 
-        const tables = ['admin_users', 'categories', 'library_forms', 'blog_posts', 'email_settings', 'hazdox_inquiries'];
-        const now = new Date();
-        const stamp = now.toISOString().replace(/[:.]/g, '-').slice(0, 19);
-        const filename = `shipmate_db_backup_${stamp}.sql`;
-        const lines = [
-          '-- ============================================================================',
-          '-- ShipMate, Inc. Database Backup (shipmate_db)',
-          `-- Generated at: ${now.toISOString()}`,
-          '-- ============================================================================',
-          'PRAGMA foreign_keys = OFF;',
-          '',
-        ];
-        const counts = {};
+        const formatBackupFilename = (date = new Date()) => {
+          const pad = (n) => String(n).padStart(2, '0');
+          return `shipmate-db-backup-${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}-${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}.sql`;
+        };
 
-        for (const table of tables) {
-          const schemaRow = await db
-            .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?")
-            .bind(table)
-            .first();
-          const { results: rows = [] } = await db.prepare(`SELECT * FROM ${table}`).all();
-          counts[table] = rows.length;
+        const generateBackupDump = async () => {
+          const now = new Date();
+          const filename = formatBackupFilename(now);
+          const lines = [
+            '-- ============================================================================',
+            '-- ShipMate, Inc. Database Backup (shipmate_db)',
+            `-- Generated at: ${now.toISOString()}`,
+            '-- ============================================================================',
+            'PRAGMA foreign_keys = OFF;',
+            '',
+          ];
+          const counts = {};
 
-          lines.push(`-- Table: ${table} (${rows.length} rows)`);
-          if (schemaRow?.sql) {
-            lines.push(`${String(schemaRow.sql).replace(/^CREATE TABLE /i, 'CREATE TABLE IF NOT EXISTS ')};`);
+          for (const table of BACKUP_TABLES) {
+            const schemaRow = await db
+              .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?")
+              .bind(table)
+              .first();
+            const { results: rows = [] } = await db.prepare(`SELECT * FROM ${table}`).all();
+            counts[table] = rows.length;
+
+            lines.push(`-- Table: ${table} (${rows.length} rows)`);
+            if (schemaRow?.sql) {
+              lines.push(`${String(schemaRow.sql).replace(/^CREATE TABLE /i, 'CREATE TABLE IF NOT EXISTS ')};`);
+            }
+            lines.push(`DELETE FROM ${table};`);
+
+            if (rows.length > 0) {
+              const columns = Object.keys(rows[0]);
+              const colList = columns.map((c) => `"${c}"`).join(', ');
+              for (const row of rows) {
+                const vals = columns.map((col) => {
+                  if (table === 'admin_users' && (col === 'auth_token' || col === 'token_expires_at')) {
+                    return 'NULL';
+                  }
+                  return escapeSqliteLiteral(row[col]);
+                });
+                lines.push(`INSERT INTO ${table} (${colList}) VALUES (${vals.join(', ')});`);
+              }
+            }
+            lines.push('');
           }
-          lines.push(`DELETE FROM ${table};`);
 
-          if (rows.length > 0) {
-            const columns = Object.keys(rows[0]);
-            const colList = columns.map((c) => `"${c}"`).join(', ');
-            for (const row of rows) {
-              const vals = columns.map((col) => {
-                if (table === 'admin_users' && (col === 'auth_token' || col === 'token_expires_at')) {
-                  return 'NULL';
-                }
-                return escapeSqliteLiteral(row[col]);
-              });
-              lines.push(`INSERT INTO ${table} (${colList}) VALUES (${vals.join(', ')});`);
+          lines.push('PRAGMA foreign_keys = ON;');
+          lines.push('');
+
+          const sql = lines.join('\n');
+          const sizeBytes = new TextEncoder().encode(sql).byteLength;
+          return { filename, generatedAt: now.toISOString(), counts, sql, sizeBytes };
+        };
+
+        const getLiveDatabaseStats = async () => {
+          const counts = {};
+          for (const table of BACKUP_TABLES) {
+            const row = await db.prepare(`SELECT COUNT(*) AS cnt FROM ${table}`).first();
+            counts[table] = Number(row?.cnt || 0);
+          }
+
+          let dbSizeBytes = 0;
+          try {
+            const pcRow = await db.prepare('PRAGMA page_count').first();
+            const psRow = await db.prepare('PRAGMA page_size').first();
+            const pageCount = Number(pcRow?.page_count || Object.values(pcRow || {})[0] || 0);
+            const pageSize = Number(psRow?.page_size || Object.values(psRow || {})[0] || 0);
+            if (pageCount > 0 && pageSize > 0) dbSizeBytes = pageCount * pageSize;
+          } catch {
+            dbSizeBytes = 0;
+          }
+          if (!dbSizeBytes) {
+            const dump = await generateBackupDump();
+            dbSizeBytes = dump.sizeBytes;
+          }
+          return { dbSizeBytes, counts };
+        };
+
+        const splitSqlStatements = (rawSql, isMySqlDump) => {
+          const statements = [];
+          let current = '';
+          let inSingle = false;
+          let inDouble = false;
+          let inBacktick = false;
+          let inLineComment = false;
+          let inBlockComment = false;
+
+          for (let i = 0; i < rawSql.length; i++) {
+            const ch = rawSql[i];
+            const next = rawSql[i + 1] || '';
+
+            if (inLineComment) {
+              if (ch === '\n') inLineComment = false;
+              continue;
+            }
+            if (inBlockComment) {
+              if (ch === '*' && next === '/') {
+                inBlockComment = false;
+                i++;
+              }
+              continue;
+            }
+            if (!inSingle && !inDouble && !inBacktick) {
+              if (ch === '-' && next === '-') {
+                inLineComment = true;
+                i++;
+                continue;
+              }
+              if (ch === '/' && next === '*') {
+                inBlockComment = true;
+                i++;
+                continue;
+              }
+            }
+
+            if (inSingle) {
+              if (isMySqlDump && ch === '\\' && i + 1 < rawSql.length) {
+                const esc = rawSql[i + 1];
+                if (esc === "'") current += "''";
+                else if (esc === '\\') current += '\\';
+                else if (esc === 'n') current += '\n';
+                else if (esc === 'r') current += '\r';
+                else if (esc === 't') current += '\t';
+                else if (esc === '0') current += '';
+                else current += esc;
+                i++;
+                continue;
+              }
+              if (ch === "'" && next === "'") {
+                current += "''";
+                i++;
+                continue;
+              }
+              if (ch === "'") inSingle = false;
+              current += ch;
+              continue;
+            }
+
+            if (inDouble) {
+              if (ch === '"' && next === '"') {
+                current += '""';
+                i++;
+                continue;
+              }
+              if (ch === '"') inDouble = false;
+              current += ch;
+              continue;
+            }
+
+            if (inBacktick) {
+              if (ch === '`') {
+                inBacktick = false;
+                current += '"';
+                continue;
+              }
+              current += ch;
+              continue;
+            }
+
+            if (ch === "'") {
+              inSingle = true;
+              current += ch;
+            } else if (ch === '"') {
+              inDouble = true;
+              current += ch;
+            } else if (ch === '`') {
+              inBacktick = true;
+              current += '"';
+            } else if (ch === ';') {
+              const trimmed = current.trim();
+              if (trimmed) statements.push(trimmed);
+              current = '';
+            } else {
+              current += ch;
             }
           }
-          lines.push('');
+          const trailing = current.trim();
+          if (trailing) statements.push(trailing);
+          return statements;
+        };
+
+        const mapBackupRow = (row) => {
+          let parsedCounts = {};
+          try {
+            parsedCounts = JSON.parse(row.counts_json || '{}');
+          } catch {
+            parsedCounts = {};
+          }
+          return {
+            id: row.id,
+            filename: row.filename,
+            size_bytes: Number(row.size_bytes || 0),
+            counts: parsedCounts,
+            created_by: row.created_by || '',
+            created_at: row.created_at,
+          };
+        };
+
+        // GET /api/database/backup (direct SQL export for Download Backup)
+        if (method === 'GET' && pathname === '/api/database/backup') {
+          const dump = await generateBackupDump();
+          return jsonResponse(
+            {
+              ok: true,
+              filename: dump.filename,
+              generatedAt: dump.generatedAt,
+              size_bytes: dump.sizeBytes,
+              counts: dump.counts,
+              sql: dump.sql,
+            },
+            200,
+            corsHeaders
+          );
         }
 
-        lines.push('PRAGMA foreign_keys = ON;');
-        lines.push('');
+        // GET /api/database/backups (stats + saved backups list)
+        if (method === 'GET' && pathname === '/api/database/backups') {
+          const [stats, listRes] = await Promise.all([
+            getLiveDatabaseStats(),
+            db
+              .prepare(
+                'SELECT id, filename, size_bytes, counts_json, created_by, created_at FROM database_backups ORDER BY id DESC LIMIT 50'
+              )
+              .all(),
+          ]);
+          return jsonResponse(
+            {
+              ok: true,
+              dbSizeBytes: stats.dbSizeBytes,
+              counts: stats.counts,
+              backups: (listRes.results || []).map(mapBackupRow),
+            },
+            200,
+            corsHeaders
+          );
+        }
 
-        const sql = lines.join('\n');
-        return jsonResponse(
-          {
-            ok: true,
-            filename,
-            generatedAt: now.toISOString(),
-            counts,
-            sql,
-          },
-          200,
-          corsHeaders
-        );
+        // POST /api/database/backups (create and persist a new backup snapshot)
+        if (method === 'POST' && pathname === '/api/database/backups') {
+          const dump = await generateBackupDump();
+          const createdAtIso = dump.generatedAt;
+          const createdBy = auth.user?.full_name || auth.user?.username || 'Admin';
+
+          // Guarantee unique filename even if clicked twice in the same second
+          let uniqueFilename = dump.filename;
+          const existing = await db
+            .prepare('SELECT id FROM database_backups WHERE filename = ? LIMIT 1')
+            .bind(uniqueFilename)
+            .first();
+          if (existing) {
+            uniqueFilename = uniqueFilename.replace(/\.sql$/i, `-${Date.now().toString().slice(-3)}.sql`);
+          }
+
+          const insertRes = await db
+            .prepare(
+              'INSERT INTO database_backups (filename, size_bytes, sql_content, counts_json, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?)'
+            )
+            .bind(uniqueFilename, dump.sizeBytes, dump.sql, JSON.stringify(dump.counts), createdBy, createdAtIso)
+            .run();
+
+          const createdRow = await db
+            .prepare('SELECT id, filename, size_bytes, counts_json, created_by, created_at FROM database_backups WHERE id = ?')
+            .bind(insertRes.meta.last_row_id)
+            .first();
+          const stats = await getLiveDatabaseStats();
+
+          return jsonResponse(
+            {
+              ok: true,
+              backup: mapBackupRow(createdRow),
+              dbSizeBytes: stats.dbSizeBytes,
+              counts: stats.counts,
+            },
+            201,
+            corsHeaders
+          );
+        }
+
+        // GET /api/database/backups/:id/download
+        const backupDownloadMatch = pathname.match(/^\/api\/database\/backups\/(\d+)\/download$/);
+        if (method === 'GET' && backupDownloadMatch) {
+          const id = Number(backupDownloadMatch[1]);
+          const row = await db
+            .prepare('SELECT id, filename, size_bytes, sql_content, created_at FROM database_backups WHERE id = ? LIMIT 1')
+            .bind(id)
+            .first();
+          if (!row) {
+            return jsonResponse({ ok: false, error: 'Saved backup not found.' }, 404, corsHeaders);
+          }
+          return jsonResponse(
+            {
+              ok: true,
+              id: row.id,
+              filename: row.filename,
+              size_bytes: Number(row.size_bytes || 0),
+              sql: row.sql_content,
+              created_at: row.created_at,
+            },
+            200,
+            corsHeaders
+          );
+        }
+
+        // DELETE /api/database/backups/:id
+        const backupDeleteMatch = pathname.match(/^\/api\/database\/backups\/(\d+)$/);
+        if (method === 'DELETE' && backupDeleteMatch) {
+          const id = Number(backupDeleteMatch[1]);
+          const delRes = await db.prepare('DELETE FROM database_backups WHERE id = ?').bind(id).run();
+          if (!delRes.meta.changes) {
+            return jsonResponse({ ok: false, error: 'Saved backup not found.' }, 404, corsHeaders);
+          }
+          const stats = await getLiveDatabaseStats();
+          return jsonResponse(
+            { ok: true, deletedId: id, dbSizeBytes: stats.dbSizeBytes, counts: stats.counts },
+            200,
+            corsHeaders
+          );
+        }
+
+        // POST /api/database/restore (restore from saved backupId or uploaded SQL file)
+        if (method === 'POST' && pathname === '/api/database/restore') {
+          const body = await readJsonBody(request);
+          let sqlText = '';
+          let sourceName = String(body.filename || 'uploaded-backup.sql');
+
+          if (body.backupId !== undefined && body.backupId !== null && body.backupId !== '') {
+            const backupRow = await db
+              .prepare('SELECT id, filename, sql_content FROM database_backups WHERE id = ? LIMIT 1')
+              .bind(Number(body.backupId))
+              .first();
+            if (!backupRow) {
+              return jsonResponse({ ok: false, error: 'Saved backup not found.' }, 404, corsHeaders);
+            }
+            sqlText = String(backupRow.sql_content || '');
+            sourceName = backupRow.filename;
+          } else {
+            sqlText = String(body.sql || '');
+          }
+
+          if (!sqlText.trim()) {
+            return jsonResponse({ ok: false, error: 'Backup file is empty or invalid.' }, 400, corsHeaders);
+          }
+
+          const isMySqlDump = /SET\s+FOREIGN_KEY_CHECKS/i.test(sqlText) || /ENGINE\s*=\s*InnoDB/i.test(sqlText);
+          const allStatements = splitSqlStatements(sqlText, isMySqlDump);
+          const executableStatements = [];
+          const touchedTables = new Set();
+
+          for (const stmt of allStatements) {
+            const upper = stmt.replace(/\s+/g, ' ').trim().toUpperCase();
+            if (
+              !upper ||
+              upper.startsWith('PRAGMA ') ||
+              upper.startsWith('SET ') ||
+              upper.startsWith('CREATE DATABASE ') ||
+              upper.startsWith('USE ') ||
+              upper.startsWith('CREATE TABLE ') ||
+              upper.startsWith('CREATE INDEX ') ||
+              upper === 'BEGIN' ||
+              upper === 'BEGIN TRANSACTION' ||
+              upper === 'COMMIT'
+            ) {
+              continue;
+            }
+
+            const delMatch = stmt.match(/^DELETE\s+FROM\s+"?([a-zA-Z0-9_]+)"?\s*$/i);
+            if (delMatch) {
+              const tbl = delMatch[1].toLowerCase();
+              if (!ALLOWED_BACKUP_TABLE_SET.has(tbl)) {
+                return jsonResponse({ ok: false, error: `Unsupported table in backup: ${tbl}` }, 400, corsHeaders);
+              }
+              touchedTables.add(tbl);
+              executableStatements.push(`DELETE FROM ${tbl}`);
+              continue;
+            }
+
+            const insMatch = stmt.match(/^INSERT\s+(?:(?:OR\s+REPLACE|OR\s+IGNORE|IGNORE)\s+)?INTO\s+"?([a-zA-Z0-9_]+)"?/i);
+            if (insMatch) {
+              const tbl = insMatch[1].toLowerCase();
+              if (!ALLOWED_BACKUP_TABLE_SET.has(tbl)) {
+                return jsonResponse({ ok: false, error: `Unsupported table in backup: ${tbl}` }, 400, corsHeaders);
+              }
+              touchedTables.add(tbl);
+              const normalizedInsert = stmt.replace(/^INSERT\s+IGNORE\s+INTO/i, 'INSERT OR IGNORE INTO');
+              executableStatements.push(normalizedInsert);
+              continue;
+            }
+
+            return jsonResponse(
+              { ok: false, error: 'Backup file contains unsupported SQL statements. Only ShipMate SQL backup files are allowed.' },
+              400,
+              corsHeaders
+            );
+          }
+
+          if (executableStatements.length === 0) {
+            return jsonResponse(
+              { ok: false, error: 'No valid ShipMate database records were found in this backup file.' },
+              400,
+              corsHeaders
+            );
+          }
+
+          // Preserve active admin session token so restoring does not immediately sign out the admin
+          const currentToken = extractAuthToken(request);
+          const currentExpiresAt = auth.user?.token_expires_at || new Date(Date.now() + TOKEN_TTL_SESSION_MS).toISOString();
+          const currentUsername = auth.user?.username || '';
+          const currentEmail = auth.user?.email || '';
+
+          // If backup only has INSERTs without DELETEs for touched tables, clear those touched tables first
+          const preDeletes = [];
+          for (const tbl of touchedTables) {
+            const hasDelete = executableStatements.some((s) => s.toUpperCase() === `DELETE FROM ${tbl.toUpperCase()}`);
+            if (!hasDelete) {
+              preDeletes.push(`DELETE FROM ${tbl}`);
+            }
+          }
+
+          const finalStatements = [...preDeletes, ...executableStatements];
+          const batchPrepares = finalStatements.map((s) => db.prepare(s));
+
+          // Execute atomically in D1 batch
+          await db.batch(batchPrepares);
+
+          // Re-attach the active session token to the restored admin user row
+          if (currentToken) {
+            const restoredSelf = await db
+              .prepare('SELECT id FROM admin_users WHERE LOWER(username) = LOWER(?) OR LOWER(email) = LOWER(?) LIMIT 1')
+              .bind(currentUsername, currentEmail)
+              .first();
+            if (restoredSelf) {
+              await db
+                .prepare('UPDATE admin_users SET auth_token = ?, token_expires_at = ? WHERE id = ?')
+                .bind(currentToken, currentExpiresAt, restoredSelf.id)
+                .run();
+            } else {
+              const fallbackAdmin = await db
+                .prepare("SELECT id FROM admin_users WHERE role = 'Admin' AND status = 'Active' ORDER BY id ASC LIMIT 1")
+                .first();
+              if (fallbackAdmin) {
+                await db
+                  .prepare('UPDATE admin_users SET auth_token = ?, token_expires_at = ? WHERE id = ?')
+                  .bind(currentToken, currentExpiresAt, fallbackAdmin.id)
+                  .run();
+              }
+            }
+          }
+
+          const stats = await getLiveDatabaseStats();
+          return jsonResponse(
+            {
+              ok: true,
+              restoredFrom: sourceName,
+              statementsExecuted: finalStatements.length,
+              tablesRestored: Array.from(touchedTables),
+              dbSizeBytes: stats.dbSizeBytes,
+              counts: stats.counts,
+            },
+            200,
+            corsHeaders
+          );
+        }
       }
 
       return jsonResponse({ ok: false, error: `Route not found: ${method} ${pathname}` }, 404, corsHeaders);

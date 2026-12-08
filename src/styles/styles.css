@@ -3,7 +3,7 @@
    Clean Static Website Template Suite
    ========================================================================== */
 
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Kantumruy+Pro:ital,wght@0,100..700;1,100..700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap');
 
 :root {
   /* Brand Palette — Refined from ShipMate Identity */
@@ -77,6 +77,7 @@
   --font-display: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-khmer: 'Kantumruy Pro', sans-serif;
 
   /* Layout & Surfaces */
   --container-max: 1240px;
@@ -151,6 +152,65 @@ html[data-theme="dark"] {
 html {
   scroll-behavior: smooth;
   -webkit-text-size-adjust: 100%;
+}
+
+/* Khmer Font Utility & Exclusive Font for Khmer Language */
+.kantumruy-pro {
+  font-family: "Kantumruy Pro", sans-serif;
+  font-optical-sizing: auto;
+  font-style: normal;
+}
+
+html[data-lang="km"],
+html[lang="km"],
+html[lang^="km-"],
+html.kantumruy-pro {
+  --font-display: "Kantumruy Pro", sans-serif;
+  --font-sans: "Kantumruy Pro", sans-serif;
+  --font-mono: "Kantumruy Pro", sans-serif;
+  font-family: "Kantumruy Pro", sans-serif;
+  font-optical-sizing: auto;
+}
+
+html[data-lang="km"] body,
+html[lang="km"] body,
+html[lang^="km-"] body,
+html.kantumruy-pro body,
+html[data-lang="km"] h1,
+html[data-lang="km"] h2,
+html[data-lang="km"] h3,
+html[data-lang="km"] h4,
+html[data-lang="km"] h5,
+html[data-lang="km"] h6,
+html[data-lang="km"] button,
+html[data-lang="km"] input,
+html[data-lang="km"] select,
+html[data-lang="km"] textarea,
+html[data-lang="km"] font,
+html[lang="km"] h1,
+html[lang="km"] h2,
+html[lang="km"] h3,
+html[lang="km"] h4,
+html[lang="km"] h5,
+html[lang="km"] h6,
+html[lang="km"] button,
+html[lang="km"] input,
+html[lang="km"] select,
+html[lang="km"] textarea,
+html[lang="km"] font,
+html.kantumruy-pro h1,
+html.kantumruy-pro h2,
+html.kantumruy-pro h3,
+html.kantumruy-pro h4,
+html.kantumruy-pro h5,
+html.kantumruy-pro h6,
+html.kantumruy-pro button,
+html.kantumruy-pro input,
+html.kantumruy-pro select,
+html.kantumruy-pro textarea,
+html.kantumruy-pro font {
+  font-family: "Kantumruy Pro", sans-serif !important;
+  font-optical-sizing: auto;
 }
 
 body {

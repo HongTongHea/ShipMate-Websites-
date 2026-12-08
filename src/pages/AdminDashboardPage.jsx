@@ -46,6 +46,7 @@ import {
   triggerSqlDownload,
 } from '../components/admin/adminBackup';
 import {
+  ACTIVE_TAB_LABELS,
   BLOG_CATEGORY_OPTIONS,
   CATEGORY_OPTIONS,
   CLIENT_SECTOR_OPTIONS,
@@ -68,6 +69,28 @@ import {
   saveLocalIndustriesFallback,
 } from '../utils/clientsData';
 import '../styles/admin.css';
+
+const ADMIN_ACTIVE_TAB_KEY = 'shipmate_admin_active_tab';
+const VALID_ADMIN_TABS = new Set(Object.keys(ACTIVE_TAB_LABELS));
+
+function readInitialAdminTab() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const queryTab = params.get('tab');
+    if (queryTab && VALID_ADMIN_TABS.has(queryTab)) return queryTab;
+  } catch {
+    // ignore URL parse error
+  }
+  try {
+    const sessTab = window.sessionStorage.getItem(ADMIN_ACTIVE_TAB_KEY);
+    if (sessTab && VALID_ADMIN_TABS.has(sessTab)) return sessTab;
+    const localTab = window.localStorage.getItem(ADMIN_ACTIVE_TAB_KEY);
+    if (localTab && VALID_ADMIN_TABS.has(localTab)) return localTab;
+  } catch {
+    // ignore storage read error
+  }
+  return 'dashboard';
+}
 
 export default function AdminDashboardPage() {
   useDocumentTitle('Admin Portal — ShipMate CMS');
@@ -102,7 +125,21 @@ export default function AdminDashboardPage() {
   const [forgotInfo, setForgotInfo] = useState(null);
 
   // Navigation & Core Data State
-  const [activeTab, setActiveTab] = useState('dashboard');
+  const [activeTab, setActiveTabState] = useState(() => readInitialAdminTab());
+  const setActiveTab = useCallback((nextTab) => {
+    const resolved = VALID_ADMIN_TABS.has(nextTab) ? nextTab : 'dashboard';
+    setActiveTabState(resolved);
+    try {
+      window.sessionStorage.setItem(ADMIN_ACTIVE_TAB_KEY, resolved);
+      window.localStorage.setItem(ADMIN_ACTIVE_TAB_KEY, resolved);
+    } catch {
+      // ignore storage write error
+    }
+    if (window.location.pathname.startsWith('/admin')) {
+      const nextUrl = resolved === 'dashboard' ? '/admin' : `/admin?tab=${encodeURIComponent(resolved)}`;
+      window.history.replaceState(window.history.state || {}, '', nextUrl);
+    }
+  }, []);
   const [rangePill, setRangePill] = useState('all');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
@@ -443,18 +480,20 @@ export default function AdminDashboardPage() {
     }
 
     setAdminNavLocked(true);
-    const lockedUrl = window.location.pathname.startsWith('/admin')
-      ? `${window.location.pathname}${window.location.search}`
-      : '/admin';
+    const getCurrentAdminUrl = () =>
+      window.location.pathname.startsWith('/admin')
+        ? `${window.location.pathname}${window.location.search}`
+        : '/admin';
+    const initialUrl = getCurrentAdminUrl();
 
     // Replace current entry & push sentinel so Forward arrow is cleared and Back stays in /admin
-    window.history.replaceState({ ...(window.history.state || {}), admNavLock: 'base' }, '', lockedUrl);
-    window.history.pushState({ ...(window.history.state || {}), admNavLock: 'active' }, '', lockedUrl);
+    window.history.replaceState({ ...(window.history.state || {}), admNavLock: 'base' }, '', initialUrl);
+    window.history.pushState({ ...(window.history.state || {}), admNavLock: 'active' }, '', initialUrl);
 
     const handlePopState = () => {
       if (!getAdminToken()) return;
       if (window.location.pathname.startsWith('/admin')) {
-        window.history.pushState({ ...(window.history.state || {}), admNavLock: 'active' }, '', lockedUrl);
+        window.history.pushState({ ...(window.history.state || {}), admNavLock: 'active' }, '', getCurrentAdminUrl());
       }
       const now = Date.now();
       if (now - lastNavBlockToastRef.current > 2500) {
@@ -528,6 +567,13 @@ export default function AdminDashboardPage() {
     } finally {
       clearAdminSession({ clearRemember: true });
       setAdminNavLocked(false);
+      try {
+        window.sessionStorage.removeItem(ADMIN_ACTIVE_TAB_KEY);
+        window.localStorage.removeItem(ADMIN_ACTIVE_TAB_KEY);
+      } catch {
+        // ignore storage clear error
+      }
+      setActiveTabState('dashboard');
       // Clear forward history so browser Back/Forward cannot re-open the signed-out dashboard
       window.history.replaceState({ admSignedOut: true }, '', '/admin');
       window.history.pushState({ admSignedOut: 'guard' }, '', '/admin');

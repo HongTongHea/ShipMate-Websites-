@@ -13,6 +13,12 @@
       type="image/png"
       href="https://www.shipmate.com/wp-content/uploads/2020/11/cropped-shipmate_placard_WHITE_SQUARE-1-192x192.png"
     />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Kantumruy+Pro:ital,wght@0,100..700;1,100..700&display=swap"
+      rel="stylesheet"
+    />
     <script>
       (function () {
         var saved = localStorage.getItem('shipmate-theme');
@@ -22,6 +28,19 @@
             ? 'dark'
             : 'light');
         document.documentElement.setAttribute('data-theme', theme);
+
+        var lang = localStorage.getItem('shipmate-lang') || 'en';
+        var gtMatch = document.cookie.match(/(?:^|;\s*)googtrans=([^;]+)/);
+        if (gtMatch) {
+          var parts = decodeURIComponent(gtMatch[1]).split('/').filter(Boolean);
+          if (parts.length > 0) lang = parts[parts.length - 1];
+        }
+        document.documentElement.setAttribute('data-lang', lang);
+        if (lang === 'km') {
+          document.documentElement.classList.add('kantumruy-pro');
+        } else {
+          document.documentElement.classList.remove('kantumruy-pro');
+        }
       })();
     </script>
   </head>

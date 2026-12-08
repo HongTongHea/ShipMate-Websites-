@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { CancelIcon, ExternalIcon, MenuIcon, MoonIcon, SunIcon } from '../Icons';
+import LanguageSwitcher from '../LanguageSwitcher';
 import { ACTIVE_TAB_LABELS } from './adminConstants';
 
 export default function AdminHeader({
@@ -32,6 +33,8 @@ export default function AdminHeader({
       </div>
 
       <div className="adm-header-right">
+        <LanguageSwitcher />
+
         <div className="adm-theme-switch" role="group" aria-label="Theme mode">
           <button
             type="button"

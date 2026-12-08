@@ -252,6 +252,13 @@ html[data-theme="dark"] .adm-header {
   flex-shrink: 0;
 }
 
+.adm-header .lang-trigger {
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 10px;
+  font-size: 0.8rem;
+}
+
 .adm-header-crumb {
   display: inline-flex;
   align-items: center;
@@ -1074,6 +1081,16 @@ html[data-theme="dark"] .adm-toast-card.error .adm-toast-bar::after {
     padding: 2px;
     gap: 2px;
     border-radius: 9px;
+  }
+
+  .adm-header .lang-trigger {
+    height: 34px;
+    padding: 0 8px;
+    border-radius: 9px;
+  }
+
+  .adm-header .lang-trigger-code {
+    display: none;
   }
 
   .adm-theme-switch button {

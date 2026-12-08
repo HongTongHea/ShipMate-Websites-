@@ -120,6 +120,16 @@ function triggerGoogleTranslateCombo(code) {
   return true;
 }
 
+function applyDocumentLanguageClass(code) {
+  const normalized = VALID_CODES.has(code) ? code : 'en';
+  document.documentElement.setAttribute('data-lang', normalized);
+  if (normalized === 'km') {
+    document.documentElement.classList.add('kantumruy-pro');
+  } else {
+    document.documentElement.classList.remove('kantumruy-pro');
+  }
+}
+
 export default function LanguageSwitcher({ variant = 'dropdown' }) {
   const [lang, setLang] = useState(() => {
     const cookieLang = readCookieLang();
@@ -132,6 +142,10 @@ export default function LanguageSwitcher({ variant = 'dropdown' }) {
   const retryRef = useRef(null);
 
   const currentLang = LANGUAGES.find((l) => l.code === lang) || LANGUAGES[0];
+
+  useEffect(() => {
+    applyDocumentLanguageClass(lang);
+  }, [lang]);
 
   useEffect(() => {
     const onDocClick = (e) => {
@@ -168,6 +182,7 @@ export default function LanguageSwitcher({ variant = 'dropdown' }) {
     setLang(code);
     setOpen(false);
     localStorage.setItem('shipmate-lang', code);
+    applyDocumentLanguageClass(code);
     setGoogTransCookie(code);
     window.dispatchEvent(new CustomEvent('shipmate-lang-change', { detail: code }));
 
@@ -285,7 +300,7 @@ export default function LanguageSwitcher({ variant = 'dropdown' }) {
             >
               <LangFlag code={item.code} size={24} />
               <span className="lang-label-col">
-                <strong>{item.native}</strong>
+                <strong className={item.code === 'km' ? 'kantumruy-pro' : undefined}>{item.native}</strong>
                 <small>{item.name} &bull; {item.short}</small>
               </span>
               {lang === item.code && (

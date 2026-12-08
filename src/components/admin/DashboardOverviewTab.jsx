@@ -4,6 +4,8 @@ import { CATEGORY_LABEL_MAP, prettifyCategorySlug } from './adminConstants';
 
 export default function DashboardOverviewTab({
   canCreate = true,
+  clients = [],
+  industriesCount = 0,
   forms,
   posts,
   inquiries,
@@ -39,7 +41,7 @@ export default function DashboardOverviewTab({
         <div>
           <h1>Dashboard</h1>
           <div className="adm-topbar-sub">
-            {forms.length} Library Forms &bull; {posts.length} Blog Posts &bull; {inquiries.length} Inquiries &bull; {users.length} Users
+            {clients.length} Clients &bull; {forms.length} Library Forms &bull; {posts.length} Blog Posts &bull; {inquiries.length} Inquiries &bull; {users.length} Users
           </div>
         </div>
 
@@ -62,6 +64,17 @@ export default function DashboardOverviewTab({
       </div>
 
       <div className="adm-kpi-grid">
+        <div className="adm-card">
+          <div className="adm-kpi-head">
+            <span>Client List</span>
+            <span className="adm-kpi-icon">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 21h18" /><path d="M5 21V7l8-4v18" /><path d="M19 21V11l-6-4" /><path d="M9 9h1" /><path d="M9 13h1" /><path d="M9 17h1" /></svg>
+            </span>
+          </div>
+          <div className="adm-kpi-value">{clients.length}</div>
+          <div className="adm-kpi-sub"><span className="adm-trend-up">{industriesCount} Industries</span> synced to /about</div>
+        </div>
+
         <div className="adm-card">
           <div className="adm-kpi-head">
             <span>Library Documents</span>

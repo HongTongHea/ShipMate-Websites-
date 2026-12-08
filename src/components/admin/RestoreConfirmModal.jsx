@@ -42,9 +42,9 @@ export default function RestoreConfirmModal({ restoreTarget, restoring, onClose,
           <div className="modal-body">
             <p className="text-muted" style={{ fontSize: '0.92rem', marginBottom: 16, lineHeight: 1.55 }}>
               Restoring this backup will replace current <strong>Library Forms</strong>,{' '}
-              <strong>Blog Posts</strong>, <strong>Categories</strong>, <strong>Inquiries</strong>,{' '}
-              <strong>Email Settings</strong>, and <strong>Staff Users</strong> with the records saved in
-              the backup. Your current admin login session will stay active.
+              <strong>Blog Posts</strong>, <strong>Sample Client List</strong>, <strong>Categories</strong>,{' '}
+              <strong>Inquiries</strong>, <strong>Email Settings</strong>, and <strong>Staff Users</strong> with
+              the records saved in the backup. Your current admin login session will stay active.
             </p>
 
             <div className="card-subtle-tile" style={{ marginBottom: 22 }}>

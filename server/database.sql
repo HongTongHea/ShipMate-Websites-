@@ -97,3 +97,31 @@ CREATE TABLE IF NOT EXISTS `database_backups` (
   UNIQUE KEY `uniq_backup_filename` (`filename`),
   KEY `idx_backup_created` (`created_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 6. Sample Client List Across Industries
+CREATE TABLE IF NOT EXISTS `sample_clients` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `name` VARCHAR(180) NOT NULL,
+  `sector_id` VARCHAR(80) NOT NULL,
+  `sector_label` VARCHAR(160) NOT NULL,
+  `website_url` TEXT NOT NULL,
+  `sort_order` INT NOT NULL DEFAULT 0,
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_sample_clients_sector` (`sector_id`),
+  KEY `idx_sample_clients_sort` (`sort_order`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 7. Client Industries Table (All Industries filter & management)
+CREATE TABLE IF NOT EXISTS `client_industries` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `slug` VARCHAR(80) NOT NULL,
+  `label` VARCHAR(160) NOT NULL,
+  `sort_order` INT NOT NULL DEFAULT 0,
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_client_industry_slug` (`slug`),
+  KEY `idx_client_industry_sort` (`sort_order`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

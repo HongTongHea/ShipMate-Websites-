@@ -1,4 +1,5 @@
 import { BackupIcon, EditIcon, ExternalIcon, EyeIcon, RefreshIcon, SearchIcon, TrashIcon } from '../Icons';
+import AdminTablePagination, { useTablePagination } from './AdminTablePagination';
 import { CATEGORY_LABEL_MAP, prettifyCategorySlug } from './adminConstants';
 
 export default function LibraryFormsTab({
@@ -24,6 +25,8 @@ export default function LibraryFormsTab({
   onBackupDatabase,
   onRefresh,
 }) {
+  const pagination = useTablePagination(filteredForms, 10);
+
   return (
     <>
       <div className="adm-topbar">
@@ -94,9 +97,9 @@ export default function LibraryFormsTab({
                   </td>
                 </tr>
               ) : (
-                filteredForms.map((item, idx) => (
+                pagination.pageItems.map((item, idx) => (
                   <tr key={item.id}>
-                    <td className="mono text-muted">#{idx + 1}</td>
+                    <td className="mono text-muted">#{pagination.startIndex + idx + 1}</td>
                     <td>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                         <div className="admin-thumb"><img src={item.src} alt={item.title} loading="lazy" /></div>
@@ -136,6 +139,17 @@ export default function LibraryFormsTab({
             </tbody>
           </table>
         </div>
+
+        <AdminTablePagination
+          currentPage={pagination.currentPage}
+          totalPages={pagination.totalPages}
+          totalItems={pagination.totalItems}
+          startIndex={pagination.startIndex}
+          endIndex={pagination.endIndex}
+          pageSize={pagination.pageSize}
+          onPageChange={pagination.setCurrentPage}
+          onPageSizeChange={pagination.setPageSize}
+        />
       </div>
     </>
   );

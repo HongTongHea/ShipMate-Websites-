@@ -9,6 +9,11 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { REAL_BLOG_POSTS } from '../src/data/blogData.js';
+import { SAMPLE_CLIENTS } from '../src/data/shipmateData.js';
+
+const DEFAULT_CLIENT_SECTORS = Object.fromEntries(
+  SAMPLE_CLIENTS.map((g, idx) => [g.id, { id: g.id, sector: g.sector, order: idx + 1 }])
+);
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -513,6 +518,61 @@ async function initDatabase() {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `);
 
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS client_industries (
+      id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+      slug VARCHAR(80) NOT NULL,
+      label VARCHAR(160) NOT NULL,
+      sort_order INT NOT NULL DEFAULT 0,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      PRIMARY KEY (id),
+      UNIQUE KEY uniq_client_industry_slug (slug),
+      KEY idx_client_industry_sort (sort_order)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `);
+
+  const [[{ industryCount }]] = await pool.query('SELECT COUNT(*) AS industryCount FROM client_industries');
+  if (industryCount === 0 && Array.isArray(SAMPLE_CLIENTS) && SAMPLE_CLIENTS.length > 0) {
+    const seedIndRows = SAMPLE_CLIENTS.map((g, idx) => [g.id, g.sector, idx + 1]);
+    await pool.query('INSERT IGNORE INTO client_industries (slug, label, sort_order) VALUES ?', [seedIndRows]);
+    console.log(`Seeded ${seedIndRows.length} client industries into ${DB_CONFIG.database}.client_industries`);
+  }
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS sample_clients (
+      id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+      name VARCHAR(180) NOT NULL,
+      sector_id VARCHAR(80) NOT NULL,
+      sector_label VARCHAR(160) NOT NULL,
+      website_url TEXT NOT NULL,
+      sort_order INT NOT NULL DEFAULT 0,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      PRIMARY KEY (id),
+      KEY idx_sample_clients_sector (sector_id),
+      KEY idx_sample_clients_sort (sort_order)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `);
+
+  const [[{ clientCount }]] = await pool.query('SELECT COUNT(*) AS clientCount FROM sample_clients');
+  if (clientCount === 0 && Array.isArray(SAMPLE_CLIENTS) && SAMPLE_CLIENTS.length > 0) {
+    const seedClientRows = [];
+    let sortOrder = 1;
+    for (const group of SAMPLE_CLIENTS) {
+      for (const [clientName, clientUrl] of group.clients || []) {
+        seedClientRows.push([clientName, group.id, group.sector, clientUrl || '', sortOrder++]);
+      }
+    }
+    if (seedClientRows.length > 0) {
+      await pool.query(
+        'INSERT INTO sample_clients (name, sector_id, sector_label, website_url, sort_order) VALUES ?',
+        [seedClientRows]
+      );
+      console.log(`Seeded ${seedClientRows.length} sample clients into ${DB_CONFIG.database}.sample_clients`);
+    }
+  }
+
   // Seed default email settings row if missing
   await pool.query(
     `INSERT IGNORE INTO email_settings
@@ -918,6 +978,7 @@ app.get('/api/health', async (req, res) => {
     const [[{ formsCount }]] = await db.query('SELECT COUNT(*) AS formsCount FROM library_forms');
     const [[{ usersCount }]] = await db.query('SELECT COUNT(*) AS usersCount FROM admin_users');
     const [[{ postsCount }]] = await db.query('SELECT COUNT(*) AS postsCount FROM blog_posts');
+    const [[{ clientsCount }]] = await db.query('SELECT COUNT(*) AS clientsCount FROM sample_clients');
     const [[{ inquiriesCount }]] = await db.query('SELECT COUNT(*) AS inquiriesCount FROM hazdox_inquiries');
     const [[{ newInquiriesCount }]] = await db.query(
       "SELECT COUNT(*) AS newInquiriesCount FROM hazdox_inquiries WHERE status = 'New'"
@@ -930,10 +991,11 @@ app.get('/api/health', async (req, res) => {
       ok: true,
       database: DB_CONFIG.database,
       host: `${DB_CONFIG.host}:${DB_CONFIG.port}`,
-      tables: ['admin_users', 'library_forms', 'blog_posts', 'hazdox_inquiries', 'email_settings'],
+      tables: ['admin_users', 'library_forms', 'blog_posts', 'sample_clients', 'hazdox_inquiries', 'email_settings'],
       formsCount,
       usersCount,
       postsCount,
+      clientsCount,
       inquiriesCount,
       newInquiriesCount,
       activeUsersCount,
@@ -947,6 +1009,308 @@ app.get('/api/health', async (req, res) => {
       host: `${DB_CONFIG.host}:${DB_CONFIG.port}`,
       error: err.message,
     });
+  }
+});
+
+// ==================== SAMPLE CLIENTS (CRUD) ====================
+function normalizeClientWebsiteUrl(raw) {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) return '';
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  if (/^[a-z0-9.-]+\.[a-z]{2,}(\/.*)?$/i.test(trimmed)) return `https://${trimmed}`;
+  return trimmed;
+}
+
+function mapClientRow(row) {
+  return {
+    id: row.id,
+    name: row.name,
+    sector_id: row.sector_id,
+    sector_label: row.sector_label || DEFAULT_CLIENT_SECTORS[row.sector_id]?.sector || prettifyCategorySlug(row.sector_id),
+    website_url: row.website_url || '',
+    sort_order: Number(row.sort_order ?? 0),
+    created_at: row.created_at instanceof Date ? row.created_at.toISOString() : row.created_at,
+    updated_at: row.updated_at instanceof Date ? row.updated_at.toISOString() : row.updated_at,
+  };
+}
+
+function mapClientIndustryRow(row) {
+  return {
+    id: row.id,
+    slug: row.slug,
+    value: row.slug,
+    label: row.label,
+    sector: row.label,
+    sort_order: Number(row.sort_order ?? 0),
+    created_at: row.created_at instanceof Date ? row.created_at.toISOString() : row.created_at,
+    updated_at: row.updated_at instanceof Date ? row.updated_at.toISOString() : row.updated_at,
+  };
+}
+
+function groupClientRowsBySector(clients, industries = []) {
+  const byId = new Map();
+  const orderMap = new Map();
+
+  industries.forEach((ind, idx) => {
+    const slug = ind.slug || ind.value;
+    if (!slug) return;
+    orderMap.set(slug, Number(ind.sort_order ?? idx + 1));
+    byId.set(slug, {
+      id: slug,
+      industryId: ind.id ?? null,
+      sector: ind.label || ind.sector || DEFAULT_CLIENT_SECTORS[slug]?.sector || prettifyCategorySlug(slug),
+      sort_order: Number(ind.sort_order ?? idx + 1),
+      clients: [],
+    });
+  });
+
+  for (const client of clients) {
+    const sectorId = client.sector_id;
+    if (!byId.has(sectorId)) {
+      byId.set(sectorId, {
+        id: sectorId,
+        industryId: null,
+        sector: client.sector_label || DEFAULT_CLIENT_SECTORS[sectorId]?.sector || prettifyCategorySlug(sectorId),
+        sort_order: DEFAULT_CLIENT_SECTORS[sectorId]?.order ?? 999,
+        clients: [],
+      });
+    }
+    byId.get(sectorId).clients.push(client);
+  }
+  const groups = Array.from(byId.values());
+  groups.sort((a, b) => {
+    const orderA = orderMap.has(a.id) ? orderMap.get(a.id) : (DEFAULT_CLIENT_SECTORS[a.id]?.order ?? 999);
+    const orderB = orderMap.has(b.id) ? orderMap.get(b.id) : (DEFAULT_CLIENT_SECTORS[b.id]?.order ?? 999);
+    if (orderA !== orderB) return orderA - orderB;
+    return a.sector.localeCompare(b.sector);
+  });
+  return groups;
+}
+
+// ==================== CLIENT INDUSTRIES (CRUD) ====================
+app.get('/api/client-industries', async (req, res) => {
+  try {
+    const db = await getPool();
+    const [rows] = await db.query('SELECT * FROM client_industries ORDER BY sort_order ASC, id ASC');
+    res.json({ ok: true, industries: rows.map(mapClientIndustryRow) });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+app.post('/api/client-industries', requireAdminAuth, requirePermission('create'), async (req, res) => {
+  try {
+    const db = await getPool();
+    const label = String(req.body?.label || req.body?.sector || '').trim();
+    const slug = normalizeCategorySlug(req.body?.slug || label);
+    const requestedOrder = Number(req.body?.sort_order);
+
+    if (!label || !slug) {
+      return res.status(400).json({ ok: false, error: 'Industry name is required.' });
+    }
+
+    const [existing] = await db.query(
+      'SELECT id FROM client_industries WHERE slug = ? OR LOWER(label) = LOWER(?) LIMIT 1',
+      [slug, label]
+    );
+    if (existing.length > 0) {
+      return res.status(409).json({ ok: false, error: `Industry "${label}" already exists.` });
+    }
+
+    let sortOrder = Number.isFinite(requestedOrder) && requestedOrder > 0 ? Math.floor(requestedOrder) : 0;
+    if (!sortOrder) {
+      const [[maxRow]] = await db.query('SELECT COALESCE(MAX(sort_order), 0) AS m FROM client_industries');
+      sortOrder = Number(maxRow?.m || 0) + 1;
+    }
+
+    const [insertRes] = await db.query(
+      'INSERT INTO client_industries (slug, label, sort_order) VALUES (?, ?, ?)',
+      [slug, label, sortOrder]
+    );
+    const [[created]] = await db.query('SELECT * FROM client_industries WHERE id = ?', [insertRes.insertId]);
+    res.status(201).json({ ok: true, industry: mapClientIndustryRow(created) });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+app.put('/api/client-industries/:id', requireAdminAuth, requirePermission('edit'), async (req, res) => {
+  try {
+    const db = await getPool();
+    const id = Number(req.params.id);
+    const [[existing]] = await db.query('SELECT * FROM client_industries WHERE id = ? LIMIT 1', [id]);
+    if (!existing) return res.status(404).json({ ok: false, error: 'Industry not found.' });
+
+    const label = String(req.body?.label ?? req.body?.sector ?? existing.label).trim();
+    const sortOrder =
+      req.body?.sort_order !== undefined && req.body?.sort_order !== ''
+        ? Number(req.body.sort_order) || 0
+        : Number(existing.sort_order || 0);
+    if (!label) return res.status(400).json({ ok: false, error: 'Industry name is required.' });
+
+    const [conflict] = await db.query(
+      'SELECT id FROM client_industries WHERE LOWER(label) = LOWER(?) AND id <> ? LIMIT 1',
+      [label, id]
+    );
+    if (conflict.length > 0) {
+      return res.status(409).json({ ok: false, error: `Industry "${label}" already exists.` });
+    }
+
+    await db.query('UPDATE client_industries SET label = ?, sort_order = ? WHERE id = ?', [label, sortOrder, id]);
+    await db.query('UPDATE sample_clients SET sector_label = ? WHERE sector_id = ?', [label, existing.slug]);
+    const [[updated]] = await db.query('SELECT * FROM client_industries WHERE id = ?', [id]);
+    res.json({ ok: true, industry: mapClientIndustryRow(updated) });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+app.delete('/api/client-industries/:id', requireAdminAuth, requirePermission('delete'), async (req, res) => {
+  try {
+    const db = await getPool();
+    const id = Number(req.params.id);
+    const [[existing]] = await db.query('SELECT * FROM client_industries WHERE id = ? LIMIT 1', [id]);
+    if (!existing) return res.status(404).json({ ok: false, error: 'Industry not found.' });
+
+    const [delClients] = await db.query('DELETE FROM sample_clients WHERE sector_id = ?', [existing.slug]);
+    await db.query('DELETE FROM client_industries WHERE id = ?', [id]);
+    res.json({
+      ok: true,
+      deletedId: id,
+      deletedSlug: existing.slug,
+      deletedClientsCount: Number(delClients.affectedRows || 0),
+    });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+app.get('/api/clients', async (req, res) => {
+  try {
+    const db = await getPool();
+    const [[clientRows], [indRows]] = await Promise.all([
+      db.query('SELECT * FROM sample_clients ORDER BY sort_order ASC, id ASC'),
+      db.query('SELECT * FROM client_industries ORDER BY sort_order ASC, id ASC'),
+    ]);
+    const clients = clientRows.map(mapClientRow);
+    const industries = indRows.map(mapClientIndustryRow);
+    res.json({ ok: true, clients, industries, groups: groupClientRowsBySector(clients, industries) });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+app.post('/api/clients', requireAdminAuth, requirePermission('create'), async (req, res) => {
+  try {
+    const db = await getPool();
+    const name = String(req.body?.name || '').trim();
+    const rawSectorId = String(req.body?.sector_id || '').trim();
+    const rawSectorLabel = String(req.body?.sector_label || '').trim();
+    const sectorId = normalizeCategorySlug(rawSectorId || rawSectorLabel);
+    const [[existingInd]] = sectorId
+      ? await db.query('SELECT * FROM client_industries WHERE slug = ? LIMIT 1', [sectorId])
+      : [[null]];
+    const sectorLabel =
+      existingInd?.label ||
+      rawSectorLabel ||
+      DEFAULT_CLIENT_SECTORS[sectorId]?.sector ||
+      prettifyCategorySlug(sectorId);
+    const websiteUrl = normalizeClientWebsiteUrl(req.body?.website_url);
+    const requestedOrder = Number(req.body?.sort_order);
+
+    if (!name) return res.status(400).json({ ok: false, error: 'Client name is required.' });
+    if (!sectorId || !sectorLabel) {
+      return res.status(400).json({ ok: false, error: 'Industry sector is required.' });
+    }
+
+    if (!existingInd) {
+      const [[maxInd]] = await db.query('SELECT COALESCE(MAX(sort_order), 0) AS m FROM client_industries');
+      await db.query('INSERT IGNORE INTO client_industries (slug, label, sort_order) VALUES (?, ?, ?)', [
+        sectorId,
+        sectorLabel,
+        Number(maxInd?.m || 0) + 1,
+      ]);
+    }
+
+    let sortOrder = Number.isFinite(requestedOrder) && requestedOrder > 0 ? Math.floor(requestedOrder) : 0;
+    if (!sortOrder) {
+      const [[maxRow]] = await db.query('SELECT COALESCE(MAX(sort_order), 0) AS m FROM sample_clients');
+      sortOrder = Number(maxRow?.m || 0) + 1;
+    }
+
+    const [insertRes] = await db.query(
+      'INSERT INTO sample_clients (name, sector_id, sector_label, website_url, sort_order) VALUES (?, ?, ?, ?, ?)',
+      [name, sectorId, sectorLabel, websiteUrl, sortOrder]
+    );
+    const [[created]] = await db.query('SELECT * FROM sample_clients WHERE id = ?', [insertRes.insertId]);
+    res.status(201).json({ ok: true, client: mapClientRow(created) });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+app.put('/api/clients/:id', requireAdminAuth, requirePermission('edit'), async (req, res) => {
+  try {
+    const db = await getPool();
+    const id = Number(req.params.id);
+    const [[existing]] = await db.query('SELECT * FROM sample_clients WHERE id = ? LIMIT 1', [id]);
+    if (!existing) return res.status(404).json({ ok: false, error: 'Client not found.' });
+
+    const name = String(req.body?.name ?? existing.name).trim();
+    const rawSectorId = String(req.body?.sector_id ?? existing.sector_id).trim();
+    const rawSectorLabel = String(req.body?.sector_label ?? '').trim();
+    const sectorId = normalizeCategorySlug(rawSectorId || rawSectorLabel || existing.sector_id);
+    const [[existingInd]] = sectorId
+      ? await db.query('SELECT * FROM client_industries WHERE slug = ? LIMIT 1', [sectorId])
+      : [[null]];
+    const sectorLabel =
+      existingInd?.label ||
+      rawSectorLabel ||
+      DEFAULT_CLIENT_SECTORS[sectorId]?.sector ||
+      (sectorId === existing.sector_id ? existing.sector_label : prettifyCategorySlug(sectorId));
+    const websiteUrl =
+      req.body?.website_url !== undefined
+        ? normalizeClientWebsiteUrl(req.body.website_url)
+        : existing.website_url || '';
+    const sortOrder =
+      req.body?.sort_order !== undefined && req.body?.sort_order !== ''
+        ? Number(req.body.sort_order) || 0
+        : Number(existing.sort_order || 0);
+
+    if (!name) return res.status(400).json({ ok: false, error: 'Client name is required.' });
+    if (!sectorId || !sectorLabel) {
+      return res.status(400).json({ ok: false, error: 'Industry sector is required.' });
+    }
+
+    if (!existingInd) {
+      const [[maxInd]] = await db.query('SELECT COALESCE(MAX(sort_order), 0) AS m FROM client_industries');
+      await db.query('INSERT IGNORE INTO client_industries (slug, label, sort_order) VALUES (?, ?, ?)', [
+        sectorId,
+        sectorLabel,
+        Number(maxInd?.m || 0) + 1,
+      ]);
+    }
+
+    await db.query(
+      'UPDATE sample_clients SET name = ?, sector_id = ?, sector_label = ?, website_url = ?, sort_order = ? WHERE id = ?',
+      [name, sectorId, sectorLabel, websiteUrl, sortOrder, id]
+    );
+    const [[updated]] = await db.query('SELECT * FROM sample_clients WHERE id = ?', [id]);
+    res.json({ ok: true, client: mapClientRow(updated) });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+app.delete('/api/clients/:id', requireAdminAuth, requirePermission('delete'), async (req, res) => {
+  try {
+    const db = await getPool();
+    const id = Number(req.params.id);
+    const [delRes] = await db.query('DELETE FROM sample_clients WHERE id = ?', [id]);
+    if (!delRes.affectedRows) return res.status(404).json({ ok: false, error: 'Client not found.' });
+    res.json({ ok: true, deletedId: id });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
   }
 });
 
@@ -2309,7 +2673,7 @@ app.delete('/api/inquiries/hazdox/:id', requireAdminAuth, requirePermission('del
 });
 
 // ==================== DATABASE BACKUP & RESTORE (SQL) ====================
-const BACKUP_TABLES = ['admin_users', 'categories', 'library_forms', 'blog_posts', 'email_settings', 'hazdox_inquiries'];
+const BACKUP_TABLES = ['admin_users', 'categories', 'library_forms', 'blog_posts', 'client_industries', 'sample_clients', 'email_settings', 'hazdox_inquiries'];
 const ALLOWED_BACKUP_TABLE_SET = new Set(BACKUP_TABLES);
 
 function escapeMySqlLiteral(value) {

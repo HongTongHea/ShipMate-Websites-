@@ -1,4 +1,5 @@
 import { EditIcon, SearchIcon, TrashIcon } from '../Icons';
+import AdminTablePagination, { useTablePagination } from './AdminTablePagination';
 import { formatDate, getInitials, resolveUserPermissions } from './adminConstants';
 
 export default function UsersTab({
@@ -13,6 +14,8 @@ export default function UsersTab({
   onOpenEditUser,
   onDeleteUser,
 }) {
+  const pagination = useTablePagination(filteredUsers, 10);
+
   return (
     <>
       <div className="adm-topbar">
@@ -64,19 +67,26 @@ export default function UsersTab({
               </tr>
             </thead>
             <tbody>
-              {filteredUsers.map((u, idx) => {
-                const perms = resolveUserPermissions(u);
-                const permTags =
-                  u.role === 'Admin'
-                    ? ['Full Access']
-                    : [
-                        perms.create ? 'Create' : null,
-                        perms.edit ? 'Edit' : null,
-                        perms.delete ? 'Delete' : null,
-                      ].filter(Boolean);
-                return (
-                  <tr key={u.id}>
-                    <td className="mono text-muted">#{idx + 1}</td>
+              {pagination.pageItems.length === 0 ? (
+                <tr>
+                  <td colSpan={isAdmin ? 7 : 6} style={{ textAlign: 'center', padding: 40 }} className="text-muted">
+                    No users match your search.
+                  </td>
+                </tr>
+              ) : (
+                pagination.pageItems.map((u, idx) => {
+                  const perms = resolveUserPermissions(u);
+                  const permTags =
+                    u.role === 'Admin'
+                      ? ['Full Access']
+                      : [
+                          perms.create ? 'Create' : null,
+                          perms.edit ? 'Edit' : null,
+                          perms.delete ? 'Delete' : null,
+                        ].filter(Boolean);
+                  return (
+                    <tr key={u.id}>
+                      <td className="mono text-muted">#{pagination.startIndex + idx + 1}</td>
                     <td>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                         <div className="adm-user-avatar" style={{ background: 'var(--navy-800)', width: 36, height: 36, fontSize: '0.78rem' }}>
@@ -124,12 +134,24 @@ export default function UsersTab({
                         </div>
                       </td>
                     )}
-                  </tr>
-                );
-              })}
+                    </tr>
+                  );
+                })
+              )}
             </tbody>
           </table>
         </div>
+
+        <AdminTablePagination
+          currentPage={pagination.currentPage}
+          totalPages={pagination.totalPages}
+          totalItems={pagination.totalItems}
+          startIndex={pagination.startIndex}
+          endIndex={pagination.endIndex}
+          pageSize={pagination.pageSize}
+          onPageChange={pagination.setCurrentPage}
+          onPageSizeChange={pagination.setPageSize}
+        />
       </div>
     </>
   );

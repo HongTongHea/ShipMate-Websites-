@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ABOUT_STORY,
@@ -7,11 +7,12 @@ import {
   INSTRUCTORS_AND_STAFF,
   LEADERSHIP_TEAM,
   PROFESSIONAL_ORGS,
-  SAMPLE_CLIENTS,
 } from '../data/shipmateData';
 import { ChevronDownIcon, ExternalIcon, SectorIcon } from '../components/Icons';
 import Reveal from '../components/Reveal';
 import useDocumentTitle from '../hooks/useDocumentTitle';
+import { apiUrl } from '../utils/api';
+import { groupClientsBySector, loadLocalClientsFallback, loadLocalIndustriesFallback } from '../utils/clientsData';
 
 function TeamMemberCard({
   name,
@@ -86,6 +87,31 @@ export default function AboutPage() {
   useDocumentTitle('About Us — Mission, Values & Story');
   const [selectedSector, setSelectedSector] = useState('all');
   const [openCards, setOpenCards] = useState({});
+  const [clientGroups, setClientGroups] = useState(() =>
+    groupClientsBySector(loadLocalClientsFallback(), loadLocalIndustriesFallback())
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch(apiUrl('/api/clients'));
+        if (!res.ok) return;
+        const data = await res.json().catch(() => ({}));
+        if (cancelled) return;
+        if (data.ok && Array.isArray(data.groups)) {
+          setClientGroups(data.groups);
+        } else if (data.ok && Array.isArray(data.clients)) {
+          setClientGroups(groupClientsBySector(data.clients, data.industries || []));
+        }
+      } catch {
+        // Keep seeded/local fallback when API is unreachable
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const toggleCard = (key) => {
     setOpenCards((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -102,10 +128,15 @@ export default function AboutPage() {
     });
   };
 
+  const activeSector =
+    selectedSector === 'all' || clientGroups.some((g) => g.id === selectedSector)
+      ? selectedSector
+      : 'all';
+
   const visibleClientGroups =
-    selectedSector === 'all'
-      ? SAMPLE_CLIENTS
-      : SAMPLE_CLIENTS.filter((g) => g.id === selectedSector);
+    activeSector === 'all'
+      ? clientGroups
+      : clientGroups.filter((g) => g.id === activeSector);
 
   return (
     <>
@@ -309,7 +340,7 @@ export default function AboutPage() {
         <div className="container">
           <Reveal className="section-header">
             <span className="eyebrow eyebrow-navy">5,000+ Clients Worldwide Since 1991</span>
-            <h2>Sample Client List Across 14 Industries</h2>
+            <h2>Sample Client List Across {clientGroups.length} Industries</h2>
             <p className="lead">
               Since 1991, ShipMate&trade; has worked with and provided training and consulting solutions for more than
               5,000 clients worldwide &mdash; from independent trucking firms to multi-national manufacturing
@@ -320,17 +351,17 @@ export default function AboutPage() {
           <div className="filter-bar">
             <button
               type="button"
-              className={`filter-btn${selectedSector === 'all' ? ' active' : ''}`}
+              className={`filter-btn${activeSector === 'all' ? ' active' : ''}`}
               onClick={() => setSelectedSector('all')}
             >
               <SectorIcon id="all" size={15} />
-              All Industries (14)
+              All Industries ({clientGroups.length})
             </button>
-            {SAMPLE_CLIENTS.map((group) => (
+            {clientGroups.map((group) => (
               <button
                 key={group.id}
                 type="button"
-                className={`filter-btn${selectedSector === group.id ? ' active' : ''}`}
+                className={`filter-btn${activeSector === group.id ? ' active' : ''}`}
                 onClick={() => setSelectedSector(group.id)}
               >
                 <SectorIcon id={group.id} size={15} />
@@ -349,21 +380,36 @@ export default function AboutPage() {
                     </span>
                     <h3 style={{ margin: 0, fontSize: '1.16rem' }}>{group.sector}</h3>
                   </div>
-                  <span className="search-badge">{group.clients.length} clients</span>
+                  <span className="search-badge">
+                    {group.clients.length} {group.clients.length === 1 ? 'client' : 'clients'}
+                  </span>
                 </div>
                 <div className="tag-cloud" style={{ gap: 8 }}>
-                  {group.clients.map(([clientName, clientUrl]) => (
-                    <a
-                      key={clientName}
-                      className="tag-chip"
-                      style={{ fontSize: '0.82rem', padding: '6px 11px' }}
-                      href={clientUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      {clientName}
-                    </a>
-                  ))}
+                  {group.clients.map((client) => {
+                    const clientName = Array.isArray(client) ? client[0] : client.name;
+                    const clientUrl = Array.isArray(client) ? client[1] : client.website_url;
+                    const clientKey = Array.isArray(client) ? clientName : client.id || clientName;
+                    return clientUrl ? (
+                      <a
+                        key={clientKey}
+                        className="tag-chip"
+                        style={{ fontSize: '0.82rem', padding: '6px 11px' }}
+                        href={clientUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        {clientName}
+                      </a>
+                    ) : (
+                      <span
+                        key={clientKey}
+                        className="tag-chip"
+                        style={{ fontSize: '0.82rem', padding: '6px 11px' }}
+                      >
+                        {clientName}
+                      </span>
+                    );
+                  })}
                 </div>
               </div>
             ))}

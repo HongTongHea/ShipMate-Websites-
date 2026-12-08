@@ -9,6 +9,7 @@ export default function AdminSidebar({
   setMobileNavOpen,
   formsCount,
   postsCount,
+  clientsCount = 0,
   inquiriesCount,
   usersCount,
   currentUser,
@@ -65,6 +66,16 @@ export default function AdminSidebar({
 
         <button
           type="button"
+          className={`adm-nav-btn${activeTab === 'clients' ? ' active' : ''}`}
+          onClick={() => selectTab('clients')}
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 21h18" /><path d="M5 21V7l8-4v18" /><path d="M19 21V11l-6-4" /><path d="M9 9h1" /><path d="M9 13h1" /><path d="M9 17h1" /></svg>
+          <span>Client List</span>
+          <span className="adm-nav-badge">{clientsCount}</span>
+        </button>
+
+        <button
+          type="button"
           className={`adm-nav-btn${activeTab === 'inquiries' ? ' active' : ''}`}
           onClick={() => selectTab('inquiries')}
         >
@@ -102,6 +113,11 @@ export default function AdminSidebar({
         <Link className="adm-nav-btn" to="/blog" target="_blank" rel="noopener noreferrer">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" /><polyline points="15 3 21 3 21 9" /><line x1="10" y1="14" x2="21" y2="3" /></svg>
           <span>Public Blog</span>
+        </Link>
+
+        <Link className="adm-nav-btn" to="/about#clients" target="_blank" rel="noopener noreferrer">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" /><polyline points="15 3 21 3 21 9" /><line x1="10" y1="14" x2="21" y2="3" /></svg>
+          <span>Public Clients</span>
         </Link>
       </nav>
 

@@ -1,4 +1,4 @@
-import { CancelIcon, DatabaseIcon, TrashIcon } from '../Icons';
+import { CancelIcon, DatabaseIcon, SectorIcon, TrashIcon } from '../Icons';
 import { formatBackupTimestamp, formatBytes } from './adminBackup';
 import { getInitials } from './adminConstants';
 
@@ -31,7 +31,11 @@ export default function DeleteConfirmModal({ deleteTarget, deleting, onClose, on
                           : 'Delete HazDox Inquiry?')
                       : deleteTarget.type === 'backup'
                         ? 'Delete Saved Backup?'
-                        : 'Delete Staff User?'}
+                        : deleteTarget.type === 'client'
+                          ? 'Delete Sample Client?'
+                          : deleteTarget.type === 'industry'
+                            ? 'Delete Industry?'
+                            : 'Delete Staff User?'}
               </h3>
             </div>
             <button className="icon-btn" type="button" disabled={deleting} onClick={onClose} aria-label="Close modal">
@@ -50,7 +54,13 @@ export default function DeleteConfirmModal({ deleteTarget, deleting, onClose, on
                     ? 'inquiry message'
                     : deleteTarget.type === 'backup'
                       ? 'saved database backup'
-                      : 'user account'}{' '}
+                      : deleteTarget.type === 'client'
+                        ? 'client from the Sample Client List'
+                        : deleteTarget.type === 'industry'
+                          ? (deleteTarget.item?.clientCount > 0
+                            ? `industry and its ${deleteTarget.item.clientCount} assigned ${deleteTarget.item.clientCount === 1 ? 'client' : 'clients'}`
+                            : 'industry from All Industries')
+                          : 'user account'}{' '}
               and cannot be undone.
             </p>
 
@@ -100,6 +110,36 @@ export default function DeleteConfirmModal({ deleteTarget, deleting, onClose, on
                     </strong>
                     <span className="mono text-muted" style={{ fontSize: '0.76rem' }}>
                       {formatBackupTimestamp(deleteTarget.item.created_at)} &bull; {formatBytes(deleteTarget.item.size_bytes)}
+                    </span>
+                  </div>
+                </>
+              ) : deleteTarget.type === 'client' ? (
+                <>
+                  <span className="sector-icon-badge" style={{ width: 38, height: 38, flexShrink: 0 }}>
+                    <SectorIcon id={deleteTarget.item.sector_id} size={18} />
+                  </span>
+                  <div style={{ minWidth: 0 }}>
+                    <strong style={{ color: 'var(--text-heading)', display: 'block' }}>
+                      {deleteTarget.item.name}
+                    </strong>
+                    <span className="mono text-muted" style={{ fontSize: '0.76rem' }}>
+                      {deleteTarget.item.sector_label}
+                      {deleteTarget.item.website_url ? ` • ${deleteTarget.item.website_url}` : ''}
+                    </span>
+                  </div>
+                </>
+              ) : deleteTarget.type === 'industry' ? (
+                <>
+                  <span className="sector-icon-badge" style={{ width: 38, height: 38, flexShrink: 0 }}>
+                    <SectorIcon id={deleteTarget.item.slug || deleteTarget.item.value} size={18} />
+                  </span>
+                  <div style={{ minWidth: 0 }}>
+                    <strong style={{ color: 'var(--text-heading)', display: 'block' }}>
+                      {deleteTarget.item.label || deleteTarget.item.sector}
+                    </strong>
+                    <span className="mono text-muted" style={{ fontSize: '0.76rem' }}>
+                      {deleteTarget.item.slug || deleteTarget.item.value} &bull; {deleteTarget.item.clientCount ?? 0}{' '}
+                      {(deleteTarget.item.clientCount ?? 0) === 1 ? 'client' : 'clients'}
                     </span>
                   </div>
                 </>

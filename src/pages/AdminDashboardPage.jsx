@@ -20,8 +20,11 @@ import BlogPostDetailModal from '../components/admin/BlogPostDetailModal';
 import BlogPostModal from '../components/admin/BlogPostModal';
 import BlogPostsTab from '../components/admin/BlogPostsTab';
 import CategoryManagerModal from '../components/admin/CategoryManagerModal';
+import ClientModal from '../components/admin/ClientModal';
+import ClientsTab from '../components/admin/ClientsTab';
 import DashboardOverviewTab from '../components/admin/DashboardOverviewTab';
 import DeleteConfirmModal from '../components/admin/DeleteConfirmModal';
+import IndustryManagerModal from '../components/admin/IndustryManagerModal';
 import InquiriesTab from '../components/admin/InquiriesTab';
 import InquiryDetailModal from '../components/admin/InquiryDetailModal';
 import LibraryFormDetailModal from '../components/admin/LibraryFormDetailModal';
@@ -33,8 +36,10 @@ import SettingsTab from '../components/admin/SettingsTab';
 import UserModal from '../components/admin/UserModal';
 import UsersTab from '../components/admin/UsersTab';
 import {
+  buildClientsBackupSql,
   buildLocalBackupSql,
   formatBackupFilename,
+  formatClientsBackupFilename,
   getUtf8ByteLength,
   loadLocalSavedBackups,
   saveLocalSavedBackups,
@@ -43,14 +48,25 @@ import {
 import {
   BLOG_CATEGORY_OPTIONS,
   CATEGORY_OPTIONS,
+  CLIENT_SECTOR_OPTIONS,
+  EMPTY_CLIENT,
   EMPTY_FORM,
   EMPTY_POST,
   EMPTY_USER,
   buildFormsChartData,
   isWithinRange,
   mergeCategories,
+  prettifyCategorySlug,
   resolveUserPermissions,
 } from '../components/admin/adminConstants';
+import {
+  loadLocalClientsFallback,
+  loadLocalIndustriesFallback,
+  normalizeClientUrl,
+  normalizeSectorSlug,
+  saveLocalClientsFallback,
+  saveLocalIndustriesFallback,
+} from '../utils/clientsData';
 import '../styles/admin.css';
 
 export default function AdminDashboardPage() {
@@ -92,6 +108,8 @@ export default function AdminDashboardPage() {
 
   const [forms, setForms] = useState([]);
   const [posts, setPosts] = useState([]);
+  const [clients, setClients] = useState([]);
+  const [clientIndustries, setClientIndustries] = useState(null);
   const [users, setUsers] = useState([]);
   const [inquiries, setInquiries] = useState([]);
   const [rawLibraryCategories, setRawLibraryCategories] = useState([]);
@@ -123,6 +141,7 @@ export default function AdminDashboardPage() {
   const [savingEmailSettings, setSavingEmailSettings] = useState(false);
   const [testingEmail, setTestingEmail] = useState(false);
   const [backingUpDb, setBackingUpDb] = useState(false);
+  const [backingUpClients, setBackingUpClients] = useState(false);
 
   // Database Backup & Restore State
   const [savedBackups, setSavedBackups] = useState([]);
@@ -157,6 +176,16 @@ export default function AdminDashboardPage() {
   const [postImageFile, setPostImageFile] = useState(null);
   const [savingPost, setSavingPost] = useState(false);
 
+  // Sample Clients & Industries Filter + Modal State
+  const [clientFilterSector, setClientFilterSector] = useState('all');
+  const [clientSearch, setClientSearch] = useState('');
+  const [clientModalOpen, setClientModalOpen] = useState(false);
+  const [editingClientId, setEditingClientId] = useState(null);
+  const [clientState, setClientState] = useState(EMPTY_CLIENT);
+  const [savingClient, setSavingClient] = useState(false);
+  const [industryModalOpen, setIndustryModalOpen] = useState(false);
+  const [savingIndustry, setSavingIndustry] = useState(false);
+
   // Users Filter + Modal State
   const [userSearch, setUserSearch] = useState('');
   const [userRoleFilter, setUserRoleFilter] = useState('all');
@@ -173,6 +202,8 @@ export default function AdminDashboardPage() {
   const anyModalOpen =
     formModalOpen ||
     postModalOpen ||
+    clientModalOpen ||
+    industryModalOpen ||
     userModalOpen ||
     logoutModalOpen ||
     Boolean(categoryModalScope) ||
@@ -187,6 +218,8 @@ export default function AdminDashboardPage() {
       if (e.key === 'Escape') {
         setFormModalOpen(false);
         setPostModalOpen(false);
+        setClientModalOpen(false);
+        setIndustryModalOpen(false);
         setUserModalOpen(false);
         setLogoutModalOpen(false);
         setCategoryModalScope(null);
@@ -289,9 +322,10 @@ export default function AdminDashboardPage() {
   const fetchAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [fRes, bRes, cRes, uRes, iRes, eRes] = await Promise.all([
+      const [fRes, bRes, clHttp, cRes, uRes, iRes, eRes] = await Promise.all([
         fetch(apiUrl('/api/library/forms')).then((r) => r.json()).catch(() => ({ ok: false, forms: [] })),
         fetch(apiUrl('/api/blog/posts')).then((r) => r.json()).catch(() => ({ ok: false, posts: [] })),
+        fetch(apiUrl('/api/clients')).catch(() => null),
         fetch(apiUrl('/api/categories')).then((r) => r.json()).catch(() => ({ ok: false })),
         adminFetch('/api/users').then((r) => r.json()).catch(() => ({ ok: false, users: [] })),
         adminFetch('/api/inquiries/hazdox').then((r) => r.json()).catch(() => ({ ok: false, inquiries: [] })),
@@ -305,11 +339,27 @@ export default function AdminDashboardPage() {
       const nextPosts = bRes.ok && Array.isArray(bRes.posts)
         ? [...bRes.posts].sort((a, b) => Number(b.id) - Number(a.id))
         : null;
+      let nextClients = null;
+      let nextIndustries = null;
+      if (clHttp && clHttp.ok) {
+        const clData = await clHttp.json().catch(() => ({}));
+        if (clData.ok && Array.isArray(clData.clients)) {
+          nextClients = [...clData.clients].sort((a, b) => Number(b.id) - Number(a.id));
+        }
+        if (clData.ok && Array.isArray(clData.industries)) {
+          nextIndustries = [...clData.industries].sort((a, b) => Number(b.id) - Number(a.id));
+        }
+      } else if (!clHttp || clHttp.status === 404) {
+        nextClients = [...loadLocalClientsFallback()].sort((a, b) => Number(b.id) - Number(a.id));
+        nextIndustries = [...loadLocalIndustriesFallback()].sort((a, b) => Number(b.id) - Number(a.id));
+      }
       const nextUsers = uRes.ok && Array.isArray(uRes.users) ? uRes.users : null;
       const nextInquiries = iRes.ok && Array.isArray(iRes.inquiries) ? iRes.inquiries : null;
 
       if (nextForms) setForms(nextForms);
       if (nextPosts) setPosts(nextPosts);
+      if (nextClients) setClients(nextClients);
+      if (nextIndustries) setClientIndustries(nextIndustries);
       if (cRes.ok) {
         if (Array.isArray(cRes.library)) {
           setRawLibraryCategories([...cRes.library].sort((a, b) => Number(b.id) - Number(a.id)));
@@ -353,6 +403,8 @@ export default function AdminDashboardPage() {
             const estSql = buildLocalBackupSql({
               forms: nextForms || [],
               posts: nextPosts || [],
+              industries: nextIndustries || [],
+              clients: nextClients || [],
               users: nextUsers || [],
               inquiries: nextInquiries || [],
               emailSettings: resolvedEmailSettings || {},
@@ -744,7 +796,7 @@ export default function AdminDashboardPage() {
       const defaultFilename = formatBackupFilename(new Date());
       const res = await adminFetch('/api/database/backup');
       if (res.status === 404) {
-        const localSql = buildLocalBackupSql({ forms, posts, users, inquiries, emailSettings });
+        const localSql = buildLocalBackupSql({ forms, posts, industries: clientIndustries || [], clients, users, inquiries, emailSettings });
         triggerSqlDownload(localSql, defaultFilename);
         setDbSizeBytes(getUtf8ByteLength(localSql));
         showToast(`Database backup downloaded (${defaultFilename})`);
@@ -765,6 +817,38 @@ export default function AdminDashboardPage() {
     }
   };
 
+  const handleBackupClients = async () => {
+    if (!isAdmin) {
+      showToast('Only Admin users can back up the Client List.', true);
+      return;
+    }
+    setBackingUpClients(true);
+    try {
+      const filename = formatClientsBackupFilename(new Date());
+      let exportClients = clients;
+      let exportIndustries = clientSectorOptions;
+
+      try {
+        const res = await fetch(apiUrl('/api/clients'));
+        if (res.ok) {
+          const data = await res.json().catch(() => ({}));
+          if (data.ok && Array.isArray(data.clients)) exportClients = data.clients;
+          if (data.ok && Array.isArray(data.industries)) exportIndustries = data.industries;
+        }
+      } catch {
+        // Fallback to current loaded clients state
+      }
+
+      const sql = buildClientsBackupSql({ industries: exportIndustries, clients: exportClients });
+      triggerSqlDownload(sql, filename);
+      showToast(`Client backup downloaded (${filename} • ${exportClients.length} clients)`);
+    } catch (err) {
+      showToast(err.message || 'Client backup failed.', true);
+    } finally {
+      setBackingUpClients(false);
+    }
+  };
+
   const handleSaveBackupNow = async () => {
     if (!isAdmin) {
       showToast('Only Admin users can create database backups.', true);
@@ -775,13 +859,21 @@ export default function AdminDashboardPage() {
       const res = await adminFetch('/api/database/backups', { method: 'POST' });
       if (res.status === 404) {
         const now = new Date();
-        const sql = buildLocalBackupSql({ forms, posts, users, inquiries, emailSettings });
+        const sql = buildLocalBackupSql({ forms, posts, industries: clientIndustries || [], clients, users, inquiries, emailSettings });
         const sizeBytes = getUtf8ByteLength(sql);
         const localEntry = {
           id: `local-${Date.now()}`,
           filename: formatBackupFilename(now),
           size_bytes: sizeBytes,
           created_at: now.toISOString(),
+          counts: {
+            library_forms: forms.length,
+            blog_posts: posts.length,
+            client_industries: clientSectorOptions.length,
+            sample_clients: clients.length,
+            hazdox_inquiries: inquiries.length,
+            admin_users: users.length,
+          },
           sql_content: sql,
           is_local: true,
         };
@@ -968,6 +1060,235 @@ export default function AdminDashboardPage() {
     }
   };
 
+  // ==================== CLIENT INDUSTRIES (INSERT / UPDATE / DELETE) ====================
+  const handleAddIndustry = async (label, sortOrder = 0) => {
+    const cleanLabel = String(label || '').trim();
+    const slug = normalizeSectorSlug(cleanLabel);
+    if (!cleanLabel || !slug) {
+      showToast('Industry name is required.', true);
+      return null;
+    }
+    setSavingIndustry(true);
+    try {
+      const res = await adminFetch('/api/client-industries', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ label: cleanLabel, slug, sort_order: Number(sortOrder) || 0 }),
+      });
+      if (res.status === 404) {
+        const current = loadLocalIndustriesFallback();
+        if (current.some((i) => (i.slug || i.value) === slug || (i.label || '').toLowerCase() === cleanLabel.toLowerCase())) {
+          throw new Error(`Industry "${cleanLabel}" already exists.`);
+        }
+        const nextId = current.reduce((max, i) => Math.max(max, Number(i.id) || 0), 0) + 1;
+        const nextOrder =
+          Number(sortOrder) > 0
+            ? Number(sortOrder)
+            : current.reduce((max, i) => Math.max(max, Number(i.sort_order) || 0), 0) + 1;
+        const created = {
+          id: nextId,
+          slug,
+          value: slug,
+          label: cleanLabel,
+          sector: cleanLabel,
+          sort_order: nextOrder,
+        };
+        const updated = [created, ...current].sort((a, b) => Number(b.id) - Number(a.id));
+        saveLocalIndustriesFallback(updated);
+        setClientIndustries(updated);
+        showToast(`Added industry "${cleanLabel}"`);
+        return created;
+      }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) throw new Error(data.error || 'Failed to add industry.');
+      showToast(`Added industry "${data.industry.label}"`);
+      await fetchAll();
+      return data.industry;
+    } catch (err) {
+      showToast(err.message || 'Failed to add industry.', true);
+      return null;
+    } finally {
+      setSavingIndustry(false);
+    }
+  };
+
+  const handleUpdateIndustry = async (industry, nextLabel, nextOrder = 0) => {
+    const cleanLabel = String(nextLabel || '').trim();
+    if (!cleanLabel) {
+      showToast('Industry name is required.', true);
+      return null;
+    }
+    setSavingIndustry(true);
+    try {
+      const res = await adminFetch(`/api/client-industries/${industry.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ label: cleanLabel, sort_order: Number(nextOrder) || 0 }),
+      });
+      if (res.status === 404) {
+        const currentInds = loadLocalIndustriesFallback();
+        const slug = industry.slug || industry.value;
+        if (
+          currentInds.some(
+            (i) => i.id !== industry.id && (i.label || '').toLowerCase() === cleanLabel.toLowerCase()
+          )
+        ) {
+          throw new Error(`Industry "${cleanLabel}" already exists.`);
+        }
+        const nextInds = currentInds
+          .map((i) =>
+            i.id === industry.id
+              ? { ...i, label: cleanLabel, sector: cleanLabel, sort_order: Number(nextOrder) || 0 }
+              : i
+          )
+          .sort((a, b) => Number(b.id) - Number(a.id));
+        const nextCls = loadLocalClientsFallback()
+          .map((c) => (c.sector_id === slug ? { ...c, sector_label: cleanLabel } : c))
+          .sort((a, b) => Number(b.id) - Number(a.id));
+        saveLocalIndustriesFallback(nextInds);
+        saveLocalClientsFallback(nextCls);
+        setClientIndustries(nextInds);
+        setClients(nextCls);
+        showToast(`Updated industry to "${cleanLabel}"`);
+        return { ...industry, label: cleanLabel, sort_order: Number(nextOrder) || 0 };
+      }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) throw new Error(data.error || 'Failed to update industry.');
+      showToast(`Updated industry to "${data.industry.label}"`);
+      await fetchAll();
+      return data.industry;
+    } catch (err) {
+      showToast(err.message || 'Failed to update industry.', true);
+      return null;
+    } finally {
+      setSavingIndustry(false);
+    }
+  };
+
+  // ==================== SAMPLE CLIENT LIST HANDLERS ====================
+  const openCreateClientModal = () => {
+    const defaultSectorId =
+      clientFilterSector !== 'all'
+        ? clientFilterSector
+        : clientSectorOptions[0]?.value || CLIENT_SECTOR_OPTIONS[0].value;
+    const matchedSector = clientSectorOptions.find((s) => s.value === defaultSectorId);
+    setEditingClientId(null);
+    setClientState({
+      ...EMPTY_CLIENT,
+      sector_id: defaultSectorId,
+      sector_label: matchedSector?.label || prettifyCategorySlug(defaultSectorId),
+      sort_order: clients.length + 1,
+    });
+    setClientModalOpen(true);
+  };
+
+  const openEditClientModal = (client) => {
+    setEditingClientId(client.id);
+    setClientState({
+      name: client.name || '',
+      sector_id: client.sector_id || 'aerospace',
+      sector_label: client.sector_label || prettifyCategorySlug(client.sector_id || 'aerospace'),
+      website_url: client.website_url || '',
+      sort_order: client.sort_order ?? 0,
+    });
+    setClientModalOpen(true);
+  };
+
+  const handleSaveClient = async (e) => {
+    e.preventDefault();
+    const cleanName = String(clientState.name || '').trim();
+    const cleanSectorId = normalizeSectorSlug(clientState.sector_id || clientState.sector_label);
+    const cleanSectorLabel =
+      String(clientState.sector_label || '').trim() || prettifyCategorySlug(cleanSectorId);
+    const cleanUrl = normalizeClientUrl(clientState.website_url);
+    if (!cleanName) {
+      showToast('Client name is required.', true);
+      return;
+    }
+    if (!cleanSectorId || !cleanSectorLabel) {
+      showToast('Industry sector is required.', true);
+      return;
+    }
+    setSavingClient(true);
+    try {
+      const payload = {
+        name: cleanName,
+        sector_id: cleanSectorId,
+        sector_label: cleanSectorLabel,
+        website_url: cleanUrl,
+        sort_order: Number(clientState.sort_order) || 0,
+      };
+      const res = await adminFetch(
+        editingClientId ? `/api/clients/${editingClientId}` : '/api/clients',
+        {
+          method: editingClientId ? 'PUT' : 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        }
+      );
+
+      if (res.status === 404) {
+        const currentList = loadLocalClientsFallback();
+        const currentInds = loadLocalIndustriesFallback();
+        if (!currentInds.some((i) => (i.slug || i.value) === cleanSectorId)) {
+          const nextIndId = currentInds.reduce((max, i) => Math.max(max, Number(i.id) || 0), 0) + 1;
+          const nextIndOrder = currentInds.reduce((max, i) => Math.max(max, Number(i.sort_order) || 0), 0) + 1;
+          const nextInds = [
+            {
+              id: nextIndId,
+              slug: cleanSectorId,
+              value: cleanSectorId,
+              label: cleanSectorLabel,
+              sector: cleanSectorLabel,
+              sort_order: nextIndOrder,
+            },
+            ...currentInds,
+          ].sort((a, b) => Number(b.id) - Number(a.id));
+          saveLocalIndustriesFallback(nextInds);
+          setClientIndustries(nextInds);
+        }
+        let nextList;
+        if (editingClientId) {
+          nextList = currentList
+            .map((c) =>
+              c.id === editingClientId ? { ...c, ...payload, updated_at: new Date().toISOString() } : c
+            )
+            .sort((a, b) => Number(b.id) - Number(a.id));
+        } else {
+          const nextId = currentList.reduce((max, c) => Math.max(max, Number(c.id) || 0), 0) + 1;
+          nextList = [
+            {
+              id: nextId,
+              ...payload,
+              sort_order: payload.sort_order || currentList.length + 1,
+              created_at: new Date().toISOString(),
+            },
+            ...currentList,
+          ].sort((a, b) => Number(b.id) - Number(a.id));
+        }
+        saveLocalClientsFallback(nextList);
+        setClients(nextList);
+        showToast(editingClientId ? `Updated client "${cleanName}"` : `Added client "${cleanName}"`);
+        setClientModalOpen(false);
+        return;
+      }
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) throw new Error(data.error || 'Failed to save client.');
+      showToast(
+        editingClientId
+          ? `Updated client "${data.client.name}"`
+          : `Added client "${data.client.name}"`
+      );
+      setClientModalOpen(false);
+      await fetchAll();
+    } catch (err) {
+      showToast(err.message || 'Failed to save client.', true);
+    } finally {
+      setSavingClient(false);
+    }
+  };
+
   // ==================== USER HANDLERS ====================
   const openCreateUserModal = () => {
     setEditingUserId(null);
@@ -1110,12 +1431,37 @@ export default function AdminDashboardPage() {
           ? `/api/library/forms/${item.id}`
           : type === 'post'
             ? `/api/blog/posts/${item.id}`
-            : type === 'inquiry'
-              ? `/api/inquiries/hazdox/${item.id}`
-              : type === 'backup'
-                ? `/api/database/backups/${item.id}`
-                : `/api/users/${item.id}`;
+            : type === 'client'
+              ? `/api/clients/${item.id}`
+              : type === 'industry'
+                ? `/api/client-industries/${item.id}`
+                : type === 'inquiry'
+                  ? `/api/inquiries/hazdox/${item.id}`
+                  : type === 'backup'
+                    ? `/api/database/backups/${item.id}`
+                    : `/api/users/${item.id}`;
       const res = await adminFetch(endpoint, { method: 'DELETE' });
+      if (type === 'client' && res.status === 404) {
+        const remaining = loadLocalClientsFallback().filter((c) => c.id !== item.id);
+        saveLocalClientsFallback(remaining);
+        setClients(remaining);
+        showToast(`Deleted client "${item.name}"`);
+        setDeleteTarget(null);
+        return;
+      }
+      if (type === 'industry' && res.status === 404) {
+        const slug = item.slug || item.value;
+        const remainingInds = loadLocalIndustriesFallback().filter((i) => i.id !== item.id && (i.slug || i.value) !== slug);
+        const remainingCls = loadLocalClientsFallback().filter((c) => c.sector_id !== slug);
+        saveLocalIndustriesFallback(remainingInds);
+        saveLocalClientsFallback(remainingCls);
+        setClientIndustries(remainingInds);
+        setClients(remainingCls);
+        if (clientFilterSector === slug) setClientFilterSector('all');
+        showToast(`Deleted industry "${item.label || item.sector}"`);
+        setDeleteTarget(null);
+        return;
+      }
       const data = await res.json();
       if (!res.ok || !data.ok) throw new Error(data.error || 'Delete failed.');
       showToast(
@@ -1123,12 +1469,19 @@ export default function AdminDashboardPage() {
           ? `Deleted "${item.title}"`
           : type === 'post'
             ? `Deleted blog post "${item.title}"`
-            : type === 'inquiry'
-              ? `Deleted HazDox inquiry from "${item.full_name}"`
-              : type === 'backup'
-                ? `Deleted saved backup "${item.filename}"`
-                : `Deleted user "${item.full_name}"`
+            : type === 'client'
+              ? `Deleted client "${item.name}"`
+              : type === 'industry'
+                ? `Deleted industry "${item.label || item.sector}"`
+                : type === 'inquiry'
+                  ? `Deleted HazDox inquiry from "${item.full_name}"`
+                  : type === 'backup'
+                    ? `Deleted saved backup "${item.filename}"`
+                    : `Deleted user "${item.full_name}"`
       );
+      if (type === 'industry' && clientFilterSector === (item.slug || item.value)) {
+        setClientFilterSector('all');
+      }
       if (type === 'inquiry' && selectedInquiry?.id === item.id) setSelectedInquiry(null);
       if (type === 'backup') {
         setSavedBackups((prev) => prev.filter((b) => b.id !== item.id));
@@ -1175,6 +1528,7 @@ export default function AdminDashboardPage() {
 
   const scopedForms = useMemo(() => forms.filter((f) => isWithinRange(f, rangePill)), [forms, rangePill]);
   const scopedPosts = useMemo(() => posts.filter((p) => isWithinRange(p, rangePill)), [posts, rangePill]);
+  const scopedClients = useMemo(() => clients.filter((c) => isWithinRange(c, rangePill)), [clients, rangePill]);
   const scopedUsers = useMemo(() => users.filter((u) => isWithinRange(u, rangePill)), [users, rangePill]);
   const scopedInquiries = useMemo(
     () => inquiries.filter((i) => isWithinRange(i, rangePill)),
@@ -1234,6 +1588,62 @@ export default function AdminDashboardPage() {
       return catOk && qOk;
     });
   }, [posts, postFilterCat, postSearch]);
+
+  const clientSectorOptions = useMemo(() => {
+    const base =
+      clientIndustries !== null
+        ? clientIndustries.map((ind) => ({
+            id: ind.id,
+            slug: ind.slug || ind.value,
+            value: ind.slug || ind.value,
+            label: ind.label || ind.sector,
+            sort_order: Number(ind.sort_order ?? 0),
+          }))
+        : CLIENT_SECTOR_OPTIONS.map((s, idx) => ({
+            id: idx + 1,
+            slug: s.value,
+            value: s.value,
+            label: s.label,
+            sort_order: idx + 1,
+          }));
+    const map = new Map(base.map((s) => [s.value, s]));
+    clients.forEach((c) => {
+      if (c?.sector_id && !map.has(c.sector_id)) {
+        map.set(c.sector_id, {
+          id: null,
+          slug: c.sector_id,
+          value: c.sector_id,
+          label: c.sector_label || prettifyCategorySlug(c.sector_id),
+          sort_order: 999,
+        });
+      }
+    });
+    return Array.from(map.values()).sort(
+      (a, b) => Number(b.id ?? 0) - Number(a.id ?? 0) || a.label.localeCompare(b.label)
+    );
+  }, [clientIndustries, clients]);
+
+  const clientSectorStats = useMemo(
+    () =>
+      clientSectorOptions.map((sec) => ({
+        ...sec,
+        count: clients.filter((c) => c.sector_id === sec.value).length,
+      })),
+    [clientSectorOptions, clients]
+  );
+
+  const filteredClients = useMemo(() => {
+    const q = clientSearch.trim().toLowerCase();
+    return clients.filter((c) => {
+      const secOk = clientFilterSector === 'all' || c.sector_id === clientFilterSector;
+      const qOk =
+        !q ||
+        (c.name || '').toLowerCase().includes(q) ||
+        (c.sector_label || '').toLowerCase().includes(q) ||
+        (c.website_url || '').toLowerCase().includes(q);
+      return secOk && qOk;
+    });
+  }, [clients, clientFilterSector, clientSearch]);
 
   const filteredUsers = useMemo(() => {
     const q = userSearch.trim().toLowerCase();
@@ -1321,6 +1731,7 @@ export default function AdminDashboardPage() {
         setMobileNavOpen={setMobileNavOpen}
         formsCount={forms.length}
         postsCount={posts.length}
+        clientsCount={clients.length}
         inquiriesCount={inquiries.length}
         usersCount={users.length}
         currentUser={currentUser}
@@ -1343,6 +1754,8 @@ export default function AdminDashboardPage() {
           {activeTab === 'dashboard' && (
             <DashboardOverviewTab
               canCreate={canCreate}
+              clients={scopedClients}
+              industriesCount={clientSectorOptions.length}
               forms={scopedForms}
               posts={scopedPosts}
               inquiries={scopedInquiries}
@@ -1412,6 +1825,30 @@ export default function AdminDashboardPage() {
             />
           )}
 
+          {activeTab === 'clients' && (
+            <ClientsTab
+              isAdmin={isAdmin}
+              canCreate={canCreate}
+              canEdit={canEdit}
+              canDelete={canDelete}
+              clients={clients}
+              filteredClients={filteredClients}
+              sectorStats={clientSectorStats}
+              clientFilterSector={clientFilterSector}
+              setClientFilterSector={setClientFilterSector}
+              clientSearch={clientSearch}
+              setClientSearch={setClientSearch}
+              loading={loading}
+              backingUpDb={backingUpDb}
+              onOpenCreateClient={openCreateClientModal}
+              onOpenIndustries={() => setIndustryModalOpen(true)}
+              onOpenEditClient={openEditClientModal}
+              onDeleteClient={(item) => setDeleteTarget({ type: 'client', item })}
+              onBackupDatabase={handleBackupDatabase}
+              onRefresh={fetchAll}
+            />
+          )}
+
           {activeTab === 'users' && (
             <UsersTab
               isAdmin={isAdmin}
@@ -1455,6 +1892,8 @@ export default function AdminDashboardPage() {
               isAdmin={isAdmin}
               emailSettings={emailSettings}
               setEmailSettings={setEmailSettings}
+              clientsCount={clients.length}
+              industriesCount={clientSectorOptions.length}
               formsCount={forms.length}
               postsCount={posts.length}
               inquiriesCount={inquiries.length}
@@ -1468,10 +1907,12 @@ export default function AdminDashboardPage() {
               savingEmailSettings={savingEmailSettings}
               testingEmail={testingEmail}
               backingUpDb={backingUpDb}
+              backingUpClients={backingUpClients}
               onSaveEmailSettings={handleSaveEmailSettings}
               onApplyGmailSmtpPreset={applyGmailSmtpPreset}
               onSendTestEmail={handleSendTestEmail}
               onBackupDatabase={handleBackupDatabase}
+              onBackupClients={handleBackupClients}
               onSaveBackupNow={handleSaveBackupNow}
               onDownloadSavedBackup={handleDownloadSavedBackup}
               onRestoreSavedBackup={(backup) => setRestoreTarget({ mode: 'saved', backup })}
@@ -1526,6 +1967,31 @@ export default function AdminDashboardPage() {
         savingPost={savingPost}
         onClose={() => setPostModalOpen(false)}
         onSubmit={handleSavePost}
+      />
+
+      <ClientModal
+        open={clientModalOpen}
+        editingClientId={editingClientId}
+        clientState={clientState}
+        setClientState={setClientState}
+        sectorOptions={clientSectorOptions}
+        savingClient={savingClient}
+        onClose={() => setClientModalOpen(false)}
+        onSubmit={handleSaveClient}
+      />
+
+      <IndustryManagerModal
+        open={industryModalOpen}
+        industries={clientSectorOptions}
+        countsByIndustry={Object.fromEntries(clientSectorStats.map((s) => [s.value, s.count]))}
+        canCreate={canCreate}
+        canEdit={canEdit}
+        canDelete={canDelete}
+        savingIndustry={savingIndustry}
+        onClose={() => setIndustryModalOpen(false)}
+        onAddIndustry={handleAddIndustry}
+        onUpdateIndustry={handleUpdateIndustry}
+        onDeleteIndustry={(ind) => setDeleteTarget({ type: 'industry', item: ind })}
       />
 
       <LibraryFormDetailModal

@@ -13,6 +13,44 @@ export function formatBackupFilename(date = new Date()) {
   return `shipmate-db-backup-${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}-${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}.sql`;
 }
 
+export function formatClientsBackupFilename(date = new Date()) {
+  const pad = (n) => String(n).padStart(2, '0');
+  return `shipmate-clients-backup-${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}-${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}.sql`;
+}
+
+export function buildClientsBackupSql({ industries = [], clients = [] }) {
+  const now = new Date();
+  const lines = [
+    '-- ============================================================================',
+    '-- ShipMate, Inc. Sample Client List & Industries Backup (shipmate_db)',
+    `-- Generated at: ${now.toISOString()}`,
+    '-- ============================================================================',
+    'PRAGMA foreign_keys = OFF;',
+    '',
+  ];
+
+  lines.push(`-- Table: client_industries (${industries.length} rows)`);
+  lines.push('DELETE FROM client_industries;');
+  industries.forEach((ind) => {
+    lines.push(
+      `INSERT INTO client_industries (id, slug, label, sort_order) VALUES (${escapeSqlValue(ind.id)}, ${escapeSqlValue(ind.slug || ind.value)}, ${escapeSqlValue(ind.label || ind.sector)}, ${escapeSqlValue(ind.sort_order ?? 0)});`
+    );
+  });
+  lines.push('');
+
+  lines.push(`-- Table: sample_clients (${clients.length} rows)`);
+  lines.push('DELETE FROM sample_clients;');
+  clients.forEach((c) => {
+    lines.push(
+      `INSERT INTO sample_clients (id, name, sector_id, sector_label, website_url, sort_order) VALUES (${escapeSqlValue(c.id)}, ${escapeSqlValue(c.name)}, ${escapeSqlValue(c.sector_id)}, ${escapeSqlValue(c.sector_label)}, ${escapeSqlValue(c.website_url || '')}, ${escapeSqlValue(c.sort_order ?? 0)});`
+    );
+  });
+  lines.push('');
+  lines.push('PRAGMA foreign_keys = ON;');
+  lines.push('');
+  return lines.join('\n');
+}
+
 export function formatBytes(bytes) {
   const num = Number(bytes) || 0;
   if (num < 1024) return `${num} B`;
@@ -49,7 +87,7 @@ export function getUtf8ByteLength(text) {
   }
 }
 
-export function buildLocalBackupSql({ forms, posts, users, inquiries, emailSettings }) {
+export function buildLocalBackupSql({ forms, posts, industries = [], clients = [], users, inquiries, emailSettings }) {
   const now = new Date();
   const lines = [
     '-- ============================================================================',
@@ -74,6 +112,24 @@ export function buildLocalBackupSql({ forms, posts, users, inquiries, emailSetti
   posts.forEach((p) => {
     lines.push(
       `INSERT INTO blog_posts (id, slug, title, published_date, author, category, category_label, read_time, image_url, source_url, excerpt, blocks_json) VALUES (${escapeSqlValue(p.id)}, ${escapeSqlValue(p.slug || '')}, ${escapeSqlValue(p.title)}, ${escapeSqlValue(p.published_date || p.date || '')}, ${escapeSqlValue(p.author || '')}, ${escapeSqlValue(p.category || 'regulations')}, ${escapeSqlValue(p.categoryLabel || p.category_label || '')}, ${escapeSqlValue(p.readTime || p.read_time || '4 min read')}, ${escapeSqlValue(p.image_url || p.img || '')}, ${escapeSqlValue(p.sourceUrl || p.source_url || '')}, ${escapeSqlValue(p.excerpt || '')}, ${escapeSqlValue(p.blocks ? JSON.stringify(p.blocks) : p.blocks_json || '[]')});`
+    );
+  });
+  lines.push('');
+
+  lines.push(`-- Table: client_industries (${industries.length} rows)`);
+  lines.push('DELETE FROM client_industries;');
+  industries.forEach((ind) => {
+    lines.push(
+      `INSERT INTO client_industries (id, slug, label, sort_order) VALUES (${escapeSqlValue(ind.id)}, ${escapeSqlValue(ind.slug || ind.value)}, ${escapeSqlValue(ind.label || ind.sector)}, ${escapeSqlValue(ind.sort_order ?? 0)});`
+    );
+  });
+  lines.push('');
+
+  lines.push(`-- Table: sample_clients (${clients.length} rows)`);
+  lines.push('DELETE FROM sample_clients;');
+  clients.forEach((c) => {
+    lines.push(
+      `INSERT INTO sample_clients (id, name, sector_id, sector_label, website_url, sort_order) VALUES (${escapeSqlValue(c.id)}, ${escapeSqlValue(c.name)}, ${escapeSqlValue(c.sector_id)}, ${escapeSqlValue(c.sector_label)}, ${escapeSqlValue(c.website_url || '')}, ${escapeSqlValue(c.sort_order ?? 0)});`
     );
   });
   lines.push('');

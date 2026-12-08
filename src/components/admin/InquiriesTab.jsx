@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { ExternalIcon, EyeIcon, RefreshIcon, SearchIcon, TrashIcon } from '../Icons';
+import AdminTablePagination, { useTablePagination } from './AdminTablePagination';
 import { formatDate } from './adminConstants';
 
 export default function InquiriesTab({
@@ -22,6 +23,8 @@ export default function InquiriesTab({
   onSelectInquiry,
   onDeleteInquiry,
 }) {
+  const pagination = useTablePagination(filteredInquiries, 10);
+
   return (
     <>
       <div className="adm-topbar">
@@ -119,9 +122,9 @@ export default function InquiriesTab({
                   </td>
                 </tr>
               ) : (
-                filteredInquiries.map((inq, idx) => (
+                pagination.pageItems.map((inq, idx) => (
                   <tr key={inq.id}>
-                    <td className="mono text-muted">#{idx + 1}</td>
+                    <td className="mono text-muted">#{pagination.startIndex + idx + 1}</td>
                     <td>
                       <strong style={{ color: 'var(--text-heading)', display: 'block', fontSize: '0.92rem' }}>{inq.full_name}</strong>
                       <a
@@ -220,6 +223,17 @@ export default function InquiriesTab({
             </tbody>
           </table>
         </div>
+
+        <AdminTablePagination
+          currentPage={pagination.currentPage}
+          totalPages={pagination.totalPages}
+          totalItems={pagination.totalItems}
+          startIndex={pagination.startIndex}
+          endIndex={pagination.endIndex}
+          pageSize={pagination.pageSize}
+          onPageChange={pagination.setCurrentPage}
+          onPageSizeChange={pagination.setPageSize}
+        />
       </div>
     </>
   );

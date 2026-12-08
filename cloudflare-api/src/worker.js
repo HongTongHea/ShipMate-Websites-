@@ -1,6 +1,11 @@
 import { connect } from 'cloudflare:sockets';
 import { scryptSync } from 'node:crypto';
 import { REAL_BLOG_POSTS } from '../../src/data/blogData.js';
+import { SAMPLE_CLIENTS } from '../../src/data/shipmateData.js';
+
+const DEFAULT_CLIENT_SECTORS = Object.fromEntries(
+  SAMPLE_CLIENTS.map((g, idx) => [g.id, { id: g.id, sector: g.sector, order: idx + 1 }])
+);
 
 const DEFAULT_LIBRARY_CATEGORIES = [
   ['ground', 'Ground / 49 CFR', 'Ground', 1],
@@ -294,6 +299,80 @@ function mapForm(row) {
     created_at: row.created_at,
     updated_at: row.updated_at,
   };
+}
+
+function normalizeClientWebsiteUrl(raw) {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) return '';
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  if (/^[a-z0-9.-]+\.[a-z]{2,}(\/.*)?$/i.test(trimmed)) return `https://${trimmed}`;
+  return trimmed;
+}
+
+function mapClient(row) {
+  return {
+    id: row.id,
+    name: row.name,
+    sector_id: row.sector_id,
+    sector_label: row.sector_label || DEFAULT_CLIENT_SECTORS[row.sector_id]?.sector || prettifyCategorySlug(row.sector_id),
+    website_url: row.website_url || '',
+    sort_order: Number(row.sort_order ?? 0),
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+  };
+}
+
+function mapClientIndustry(row) {
+  return {
+    id: row.id,
+    slug: row.slug,
+    value: row.slug,
+    label: row.label,
+    sector: row.label,
+    sort_order: Number(row.sort_order ?? 0),
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+  };
+}
+
+function groupClientsBySector(clients, industries = []) {
+  const byId = new Map();
+  const orderMap = new Map();
+
+  industries.forEach((ind, idx) => {
+    const slug = ind.slug || ind.value;
+    if (!slug) return;
+    orderMap.set(slug, Number(ind.sort_order ?? idx + 1));
+    byId.set(slug, {
+      id: slug,
+      industryId: ind.id ?? null,
+      sector: ind.label || ind.sector || DEFAULT_CLIENT_SECTORS[slug]?.sector || prettifyCategorySlug(slug),
+      sort_order: Number(ind.sort_order ?? idx + 1),
+      clients: [],
+    });
+  });
+
+  for (const client of clients) {
+    const sectorId = client.sector_id;
+    if (!byId.has(sectorId)) {
+      byId.set(sectorId, {
+        id: sectorId,
+        industryId: null,
+        sector: client.sector_label || DEFAULT_CLIENT_SECTORS[sectorId]?.sector || prettifyCategorySlug(sectorId),
+        sort_order: DEFAULT_CLIENT_SECTORS[sectorId]?.order ?? 999,
+        clients: [],
+      });
+    }
+    byId.get(sectorId).clients.push(client);
+  }
+  const groups = Array.from(byId.values());
+  groups.sort((a, b) => {
+    const orderA = orderMap.has(a.id) ? orderMap.get(a.id) : (DEFAULT_CLIENT_SECTORS[a.id]?.order ?? 999);
+    const orderB = orderMap.has(b.id) ? orderMap.get(b.id) : (DEFAULT_CLIENT_SECTORS[b.id]?.order ?? 999);
+    if (orderA !== orderB) return orderA - orderB;
+    return a.sector.localeCompare(b.sector);
+  });
+  return groups;
 }
 
 function defaultPermissionsForRole(role) {
@@ -803,6 +882,74 @@ async function ensureSeeded(env) {
     .run();
   await db.prepare('CREATE INDEX IF NOT EXISTS idx_database_backups_created ON database_backups (created_at)').run();
 
+  // Ensure client_industries table exists & seed default 14 industries if empty
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS client_industries (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        slug TEXT NOT NULL UNIQUE,
+        label TEXT NOT NULL,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+      )`
+    )
+    .run();
+  await db.prepare('CREATE INDEX IF NOT EXISTS idx_client_industries_sort ON client_industries (sort_order)').run();
+
+  const indCountRow = await db.prepare('SELECT COUNT(*) AS cnt FROM client_industries').first();
+  if ((!indCountRow || Number(indCountRow.cnt) === 0) && Array.isArray(SAMPLE_CLIENTS) && SAMPLE_CLIENTS.length > 0) {
+    await db.batch(
+      SAMPLE_CLIENTS.map((group, idx) =>
+        db
+          .prepare('INSERT OR IGNORE INTO client_industries (slug, label, sort_order) VALUES (?, ?, ?)')
+          .bind(group.id, group.sector, idx + 1)
+      )
+    );
+  }
+
+  // Ensure sample_clients table exists & seed default 14 industries (130 clients) if empty
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS sample_clients (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        sector_id TEXT NOT NULL,
+        sector_label TEXT NOT NULL,
+        website_url TEXT NOT NULL DEFAULT '',
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+      )`
+    )
+    .run();
+  await db.prepare('CREATE INDEX IF NOT EXISTS idx_sample_clients_sector ON sample_clients (sector_id)').run();
+  await db.prepare('CREATE INDEX IF NOT EXISTS idx_sample_clients_sort ON sample_clients (sort_order)').run();
+
+  const clientCountRow = await db.prepare('SELECT COUNT(*) AS cnt FROM sample_clients').first();
+  if ((!clientCountRow || Number(clientCountRow.cnt) === 0) && Array.isArray(SAMPLE_CLIENTS) && SAMPLE_CLIENTS.length > 0) {
+    const seedRows = [];
+    let order = 1;
+    for (const group of SAMPLE_CLIENTS) {
+      for (const [clientName, clientUrl] of group.clients || []) {
+        seedRows.push([clientName, group.id, group.sector, clientUrl || '', order++]);
+      }
+    }
+    const chunkSize = 50;
+    for (let i = 0; i < seedRows.length; i += chunkSize) {
+      const slice = seedRows.slice(i, i + chunkSize);
+      await db.batch(
+        slice.map((row) =>
+          db
+            .prepare(
+              'INSERT INTO sample_clients (name, sector_id, sector_label, website_url, sort_order) VALUES (?, ?, ?, ?, ?)'
+            )
+            .bind(...row)
+        )
+      );
+    }
+  }
+
   seededIsolate = true;
 }
 
@@ -1202,13 +1349,14 @@ export default {
 
       // -------------------- HEALTH --------------------
       if (method === 'GET' && (pathname === '/api/health' || pathname === '/')) {
-        const [f, u, p, i, ni, au, emailSettings] = await Promise.all([
+        const [f, u, p, i, ni, au, cl, emailSettings] = await Promise.all([
           db.prepare('SELECT COUNT(*) AS c FROM library_forms').first(),
           db.prepare('SELECT COUNT(*) AS c FROM admin_users').first(),
           db.prepare('SELECT COUNT(*) AS c FROM blog_posts').first(),
           db.prepare('SELECT COUNT(*) AS c FROM hazdox_inquiries').first(),
           db.prepare("SELECT COUNT(*) AS c FROM hazdox_inquiries WHERE status = 'New'").first(),
           db.prepare("SELECT COUNT(*) AS c FROM admin_users WHERE status = 'Active'").first(),
+          db.prepare('SELECT COUNT(*) AS c FROM sample_clients').first(),
           getEmailSettings(env),
         ]);
         return jsonResponse(
@@ -1217,10 +1365,11 @@ export default {
             runtime: 'cloudflare-workers-d1',
             database: 'shipmate_db (Cloudflare D1)',
             host: 'Cloudflare Edge',
-            tables: ['admin_users', 'library_forms', 'blog_posts', 'hazdox_inquiries', 'email_settings'],
+            tables: ['admin_users', 'library_forms', 'blog_posts', 'sample_clients', 'hazdox_inquiries', 'email_settings'],
             formsCount: Number(f?.c || 0),
             usersCount: Number(u?.c || 0),
             postsCount: Number(p?.c || 0),
+            clientsCount: Number(cl?.c || 0),
             inquiriesCount: Number(i?.c || 0),
             newInquiriesCount: Number(ni?.c || 0),
             activeUsersCount: Number(au?.c || 0),
@@ -1230,6 +1379,266 @@ export default {
           200,
           corsHeaders
         );
+      }
+
+      // -------------------- CLIENT INDUSTRIES (CRUD) --------------------
+      if (pathname === '/api/client-industries') {
+        if (method === 'GET') {
+          const { results = [] } = await db
+            .prepare('SELECT * FROM client_industries ORDER BY sort_order ASC, id ASC')
+            .all();
+          return jsonResponse({ ok: true, industries: results.map(mapClientIndustry) }, 200, corsHeaders);
+        }
+
+        if (method === 'POST') {
+          const auth = await requireAdminAuth(request, env, corsHeaders);
+          if (auth.error) return auth.error;
+          if (!hasUserPermission(auth.user, 'create')) {
+            return jsonResponse({ ok: false, error: 'You do not have permission to add industries.' }, 403, corsHeaders);
+          }
+
+          const body = await readJsonBody(request);
+          const label = String(body.label || body.sector || '').trim();
+          const slug = normalizeCategorySlug(body.slug || label);
+          const requestedOrder = Number(body.sort_order);
+
+          if (!label || !slug) {
+            return jsonResponse({ ok: false, error: 'Industry name is required.' }, 400, corsHeaders);
+          }
+
+          const existing = await db
+            .prepare('SELECT id FROM client_industries WHERE slug = ? OR LOWER(label) = LOWER(?) LIMIT 1')
+            .bind(slug, label)
+            .first();
+          if (existing) {
+            return jsonResponse({ ok: false, error: `Industry "${label}" already exists.` }, 409, corsHeaders);
+          }
+
+          let sortOrder = Number.isFinite(requestedOrder) && requestedOrder > 0 ? Math.floor(requestedOrder) : 0;
+          if (!sortOrder) {
+            const maxRow = await db.prepare('SELECT COALESCE(MAX(sort_order), 0) AS m FROM client_industries').first();
+            sortOrder = Number(maxRow?.m || 0) + 1;
+          }
+
+          const now = new Date().toISOString();
+          const res = await db
+            .prepare('INSERT INTO client_industries (slug, label, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
+            .bind(slug, label, sortOrder, now, now)
+            .run();
+          const created = await db
+            .prepare('SELECT * FROM client_industries WHERE id = ?')
+            .bind(res.meta.last_row_id)
+            .first();
+          return jsonResponse({ ok: true, industry: mapClientIndustry(created) }, 201, corsHeaders);
+        }
+      }
+
+      const industryMatch = pathname.match(/^\/api\/client-industries\/(\d+)$/);
+      if (industryMatch) {
+        const id = Number(industryMatch[1]);
+        const auth = await requireAdminAuth(request, env, corsHeaders);
+        if (auth.error) return auth.error;
+
+        if (method === 'PUT') {
+          if (!hasUserPermission(auth.user, 'edit')) {
+            return jsonResponse({ ok: false, error: 'You do not have permission to edit industries.' }, 403, corsHeaders);
+          }
+          const existing = await db.prepare('SELECT * FROM client_industries WHERE id = ?').bind(id).first();
+          if (!existing) return jsonResponse({ ok: false, error: 'Industry not found.' }, 404, corsHeaders);
+
+          const body = await readJsonBody(request);
+          const label = String(body.label ?? body.sector ?? existing.label).trim();
+          const sortOrder =
+            body.sort_order !== undefined && body.sort_order !== ''
+              ? Number(body.sort_order) || 0
+              : Number(existing.sort_order || 0);
+          if (!label) return jsonResponse({ ok: false, error: 'Industry name is required.' }, 400, corsHeaders);
+
+          const conflict = await db
+            .prepare('SELECT id FROM client_industries WHERE LOWER(label) = LOWER(?) AND id <> ? LIMIT 1')
+            .bind(label, id)
+            .first();
+          if (conflict) {
+            return jsonResponse({ ok: false, error: `Industry "${label}" already exists.` }, 409, corsHeaders);
+          }
+
+          const now = new Date().toISOString();
+          await db.batch([
+            db
+              .prepare('UPDATE client_industries SET label = ?, sort_order = ?, updated_at = ? WHERE id = ?')
+              .bind(label, sortOrder, now, id),
+            db
+              .prepare('UPDATE sample_clients SET sector_label = ?, updated_at = ? WHERE sector_id = ?')
+              .bind(label, now, existing.slug),
+          ]);
+          const updated = await db.prepare('SELECT * FROM client_industries WHERE id = ?').bind(id).first();
+          return jsonResponse({ ok: true, industry: mapClientIndustry(updated) }, 200, corsHeaders);
+        }
+
+        if (method === 'DELETE') {
+          if (!hasUserPermission(auth.user, 'delete')) {
+            return jsonResponse({ ok: false, error: 'You do not have permission to delete industries.' }, 403, corsHeaders);
+          }
+          const existing = await db.prepare('SELECT * FROM client_industries WHERE id = ?').bind(id).first();
+          if (!existing) return jsonResponse({ ok: false, error: 'Industry not found.' }, 404, corsHeaders);
+
+          const countRow = await db
+            .prepare('SELECT COUNT(*) AS cnt FROM sample_clients WHERE sector_id = ?')
+            .bind(existing.slug)
+            .first();
+          const deletedClientsCount = Number(countRow?.cnt || 0);
+
+          await db.batch([
+            db.prepare('DELETE FROM sample_clients WHERE sector_id = ?').bind(existing.slug),
+            db.prepare('DELETE FROM client_industries WHERE id = ?').bind(id),
+          ]);
+          return jsonResponse({ ok: true, deletedId: id, deletedSlug: existing.slug, deletedClientsCount }, 200, corsHeaders);
+        }
+      }
+
+      // -------------------- SAMPLE CLIENTS (CRUD) --------------------
+      if (pathname === '/api/clients') {
+        if (method === 'GET') {
+          const [{ results: clientRows = [] }, { results: indRows = [] }] = await Promise.all([
+            db.prepare('SELECT * FROM sample_clients ORDER BY sort_order ASC, id ASC').all(),
+            db.prepare('SELECT * FROM client_industries ORDER BY sort_order ASC, id ASC').all(),
+          ]);
+          const clients = clientRows.map(mapClient);
+          const industries = indRows.map(mapClientIndustry);
+          return jsonResponse(
+            { ok: true, clients, industries, groups: groupClientsBySector(clients, industries) },
+            200,
+            corsHeaders
+          );
+        }
+
+        if (method === 'POST') {
+          const auth = await requireAdminAuth(request, env, corsHeaders);
+          if (auth.error) return auth.error;
+          if (!hasUserPermission(auth.user, 'create')) {
+            return jsonResponse({ ok: false, error: 'You do not have permission to add clients.' }, 403, corsHeaders);
+          }
+
+          const body = await readJsonBody(request);
+          const name = String(body.name || '').trim();
+          const rawSectorId = String(body.sector_id || '').trim();
+          const rawSectorLabel = String(body.sector_label || '').trim();
+          const sectorId = normalizeCategorySlug(rawSectorId || rawSectorLabel);
+          const existingInd = sectorId
+            ? await db.prepare('SELECT * FROM client_industries WHERE slug = ? LIMIT 1').bind(sectorId).first()
+            : null;
+          const sectorLabel =
+            existingInd?.label ||
+            rawSectorLabel ||
+            DEFAULT_CLIENT_SECTORS[sectorId]?.sector ||
+            prettifyCategorySlug(sectorId);
+          const websiteUrl = normalizeClientWebsiteUrl(body.website_url);
+          const requestedOrder = Number(body.sort_order);
+
+          if (!name) {
+            return jsonResponse({ ok: false, error: 'Client name is required.' }, 400, corsHeaders);
+          }
+          if (!sectorId || !sectorLabel) {
+            return jsonResponse({ ok: false, error: 'Industry sector is required.' }, 400, corsHeaders);
+          }
+
+          if (!existingInd) {
+            const maxInd = await db.prepare('SELECT COALESCE(MAX(sort_order), 0) AS m FROM client_industries').first();
+            await db
+              .prepare('INSERT OR IGNORE INTO client_industries (slug, label, sort_order) VALUES (?, ?, ?)')
+              .bind(sectorId, sectorLabel, Number(maxInd?.m || 0) + 1)
+              .run();
+          }
+
+          let sortOrder = Number.isFinite(requestedOrder) && requestedOrder > 0 ? Math.floor(requestedOrder) : 0;
+          if (!sortOrder) {
+            const maxRow = await db.prepare('SELECT COALESCE(MAX(sort_order), 0) AS m FROM sample_clients').first();
+            sortOrder = Number(maxRow?.m || 0) + 1;
+          }
+
+          const now = new Date().toISOString();
+          const res = await db
+            .prepare(
+              'INSERT INTO sample_clients (name, sector_id, sector_label, website_url, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+            )
+            .bind(name, sectorId, sectorLabel, websiteUrl, sortOrder, now, now)
+            .run();
+          const created = await db
+            .prepare('SELECT * FROM sample_clients WHERE id = ?')
+            .bind(res.meta.last_row_id)
+            .first();
+          return jsonResponse({ ok: true, client: mapClient(created) }, 201, corsHeaders);
+        }
+      }
+
+      const clientMatch = pathname.match(/^\/api\/clients\/(\d+)$/);
+      if (clientMatch) {
+        const id = Number(clientMatch[1]);
+        const auth = await requireAdminAuth(request, env, corsHeaders);
+        if (auth.error) return auth.error;
+
+        if (method === 'PUT') {
+          if (!hasUserPermission(auth.user, 'edit')) {
+            return jsonResponse({ ok: false, error: 'You do not have permission to edit clients.' }, 403, corsHeaders);
+          }
+          const existing = await db.prepare('SELECT * FROM sample_clients WHERE id = ?').bind(id).first();
+          if (!existing) return jsonResponse({ ok: false, error: 'Client not found.' }, 404, corsHeaders);
+
+          const body = await readJsonBody(request);
+          const name = String(body.name ?? existing.name).trim();
+          const rawSectorId = String(body.sector_id ?? existing.sector_id).trim();
+          const rawSectorLabel = String(body.sector_label ?? '').trim();
+          const sectorId = normalizeCategorySlug(rawSectorId || rawSectorLabel || existing.sector_id);
+          const existingInd = sectorId
+            ? await db.prepare('SELECT * FROM client_industries WHERE slug = ? LIMIT 1').bind(sectorId).first()
+            : null;
+          const sectorLabel =
+            existingInd?.label ||
+            rawSectorLabel ||
+            DEFAULT_CLIENT_SECTORS[sectorId]?.sector ||
+            (sectorId === existing.sector_id ? existing.sector_label : prettifyCategorySlug(sectorId));
+          const websiteUrl =
+            body.website_url !== undefined
+              ? normalizeClientWebsiteUrl(body.website_url)
+              : existing.website_url || '';
+          const sortOrder =
+            body.sort_order !== undefined && body.sort_order !== ''
+              ? Number(body.sort_order) || 0
+              : Number(existing.sort_order || 0);
+
+          if (!name) {
+            return jsonResponse({ ok: false, error: 'Client name is required.' }, 400, corsHeaders);
+          }
+          if (!sectorId || !sectorLabel) {
+            return jsonResponse({ ok: false, error: 'Industry sector is required.' }, 400, corsHeaders);
+          }
+
+          if (!existingInd) {
+            const maxInd = await db.prepare('SELECT COALESCE(MAX(sort_order), 0) AS m FROM client_industries').first();
+            await db
+              .prepare('INSERT OR IGNORE INTO client_industries (slug, label, sort_order) VALUES (?, ?, ?)')
+              .bind(sectorId, sectorLabel, Number(maxInd?.m || 0) + 1)
+              .run();
+          }
+
+          await db
+            .prepare(
+              'UPDATE sample_clients SET name = ?, sector_id = ?, sector_label = ?, website_url = ?, sort_order = ?, updated_at = ? WHERE id = ?'
+            )
+            .bind(name, sectorId, sectorLabel, websiteUrl, sortOrder, new Date().toISOString(), id)
+            .run();
+          const updated = await db.prepare('SELECT * FROM sample_clients WHERE id = ?').bind(id).first();
+          return jsonResponse({ ok: true, client: mapClient(updated) }, 200, corsHeaders);
+        }
+
+        if (method === 'DELETE') {
+          if (!hasUserPermission(auth.user, 'delete')) {
+            return jsonResponse({ ok: false, error: 'You do not have permission to delete clients.' }, 403, corsHeaders);
+          }
+          const res = await db.prepare('DELETE FROM sample_clients WHERE id = ?').bind(id).run();
+          if (!res.meta.changes) return jsonResponse({ ok: false, error: 'Client not found.' }, 404, corsHeaders);
+          return jsonResponse({ ok: true, deletedId: id }, 200, corsHeaders);
+        }
       }
 
       // -------------------- ADMIN AUTH --------------------
@@ -2537,7 +2946,7 @@ export default {
           return jsonResponse({ ok: false, error: 'Only Admin users can manage database backups and restores.' }, 403, corsHeaders);
         }
 
-        const BACKUP_TABLES = ['admin_users', 'categories', 'library_forms', 'blog_posts', 'email_settings', 'hazdox_inquiries'];
+        const BACKUP_TABLES = ['admin_users', 'categories', 'library_forms', 'blog_posts', 'client_industries', 'sample_clients', 'email_settings', 'hazdox_inquiries'];
         const ALLOWED_BACKUP_TABLE_SET = new Set(BACKUP_TABLES);
 
         const escapeSqliteLiteral = (value) => {

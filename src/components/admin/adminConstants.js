@@ -44,6 +44,35 @@ export const EMPTY_POST = {
   content_text: "",
 };
 
+export const CLIENT_SECTOR_OPTIONS = [
+  { value: "aerospace", label: "Aerospace" },
+  { value: "automotive", label: "Automotive" },
+  { value: "cosmetics", label: "Cosmetics" },
+  { value: "chemical", label: "Chemical" },
+  { value: "communications", label: "Communications" },
+  { value: "consumer-products", label: "Consumer Products" },
+  { value: "electronics", label: "Electronics, Technology & Computers" },
+  { value: "government", label: "Government" },
+  { value: "manufacturing", label: "Manufacturing" },
+  { value: "military", label: "Military" },
+  { value: "pharmaceutical", label: "Pharmaceutical" },
+  { value: "retail", label: "Retail" },
+  { value: "3pl", label: "Third Party Logistics & Stevedoring" },
+  { value: "transportation", label: "Transportation" },
+];
+
+export const CLIENT_SECTOR_MAP = Object.fromEntries(
+  CLIENT_SECTOR_OPTIONS.map((s) => [s.value, s.label]),
+);
+
+export const EMPTY_CLIENT = {
+  name: "",
+  sector_id: "aerospace",
+  sector_label: "Aerospace",
+  website_url: "",
+  sort_order: 0,
+};
+
 export function defaultPermissionsForRole(role) {
   if (role === "Admin") return { create: true, edit: true, delete: true };
   if (role === "Editor") return { create: true, edit: true, delete: false };
@@ -77,6 +106,7 @@ export const ACTIVE_TAB_LABELS = {
   dashboard: "Dashboard",
   library: "Library Forms",
   blog: "Blog Posts",
+  clients: "Client List",
   inquiries: "Email Inquiries",
   users: "Users",
   settings: "Settings",

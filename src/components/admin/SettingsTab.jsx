@@ -17,6 +17,8 @@ export default function SettingsTab({
   isAdmin = false,
   emailSettings,
   setEmailSettings,
+  clientsCount = 0,
+  industriesCount = 0,
   formsCount = 0,
   postsCount = 0,
   inquiriesCount = 0,
@@ -30,10 +32,12 @@ export default function SettingsTab({
   savingEmailSettings,
   testingEmail,
   backingUpDb,
+  backingUpClients = false,
   onSaveEmailSettings,
   onApplyGmailSmtpPreset,
   onSendTestEmail,
   onBackupDatabase,
+  onBackupClients,
   onSaveBackupNow,
   onDownloadSavedBackup,
   onRestoreSavedBackup,
@@ -110,6 +114,16 @@ export default function SettingsTab({
               <button
                 type="button"
                 className="adm-backup-btn adm-backup-btn-neutral"
+                onClick={onBackupClients}
+                disabled={backingUpClients || restoringDb}
+              >
+                <DownloadIcon size={15} />
+                <span>{backingUpClients ? 'Exporting...' : 'Client Backup (.sql)'}</span>
+              </button>
+
+              <button
+                type="button"
+                className="adm-backup-btn adm-backup-btn-neutral"
                 onClick={() => fileInputRef.current?.click()}
                 disabled={restoringDb}
               >
@@ -126,6 +140,13 @@ export default function SettingsTab({
                 <span>Database Size</span>
               </div>
               <div className="adm-backup-stat-value">{formatBytes(dbSizeBytes)}</div>
+            </div>
+
+            <div className="adm-backup-stat-tile">
+              <div className="adm-backup-stat-label">
+                <span>Clients ({industriesCount} Industries)</span>
+              </div>
+              <div className="adm-backup-stat-value">{clientsCount}</div>
             </div>
 
             <div className="adm-backup-stat-tile">
@@ -171,6 +192,9 @@ export default function SettingsTab({
                         <div className="adm-backup-filename">{backup.filename}</div>
                         <div className="adm-backup-meta">
                           {formatBackupTimestamp(backup.created_at)} &middot; {formatBytes(backup.size_bytes)}
+                          {backup.counts?.sample_clients !== undefined
+                            ? ` · ${backup.counts.sample_clients} clients`
+                            : ''}
                         </div>
                       </div>
 
@@ -320,6 +344,7 @@ export default function SettingsTab({
           <Link className="btn btn-navy" to="/">Open Public Website <ArrowIcon /></Link>
           <Link className="btn btn-outline" to="/library">Public Library <ExternalIcon /></Link>
           <Link className="btn btn-outline" to="/blog">Public Blog <ExternalIcon /></Link>
+          <Link className="btn btn-outline" to="/about#clients">Public Clients <ExternalIcon /></Link>
         </div>
       </div>
     </>

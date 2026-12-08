@@ -1,4 +1,5 @@
 import { BackupIcon, EditIcon, EyeIcon, RefreshIcon, SearchIcon, TrashIcon } from '../Icons';
+import AdminTablePagination, { useTablePagination } from './AdminTablePagination';
 import { BLOG_CATEGORY_OPTIONS, BLOG_CAT_MAP, prettifyCategorySlug } from './adminConstants';
 
 export default function BlogPostsTab({
@@ -24,6 +25,8 @@ export default function BlogPostsTab({
   onBackupDatabase,
   onRefresh,
 }) {
+  const pagination = useTablePagination(filteredPosts, 10);
+
   return (
     <>
       <div className="adm-topbar">
@@ -95,9 +98,9 @@ export default function BlogPostsTab({
                   </td>
                 </tr>
               ) : (
-                filteredPosts.map((post, idx) => (
+                pagination.pageItems.map((post, idx) => (
                   <tr key={post.id}>
-                    <td className="mono text-muted">#{idx + 1}</td>
+                    <td className="mono text-muted">#{pagination.startIndex + idx + 1}</td>
                     <td>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                         <div className="admin-thumb" style={{ width: 64, height: 46 }}>
@@ -139,6 +142,17 @@ export default function BlogPostsTab({
             </tbody>
           </table>
         </div>
+
+        <AdminTablePagination
+          currentPage={pagination.currentPage}
+          totalPages={pagination.totalPages}
+          totalItems={pagination.totalItems}
+          startIndex={pagination.startIndex}
+          endIndex={pagination.endIndex}
+          pageSize={pagination.pageSize}
+          onPageChange={pagination.setCurrentPage}
+          onPageSizeChange={pagination.setPageSize}
+        />
       </div>
     </>
   );

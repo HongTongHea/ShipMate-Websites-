@@ -135,7 +135,7 @@ export default function SdsCompliancePage() {
               <div className="card" style={{ padding: 28, marginBottom: 20 }}>
                 <span className="eyebrow eyebrow-navy" style={{ marginBottom: 10 }}>Regulatory Notice</span>
                 <h3 style={{ marginBottom: 14 }}>OSHA Notice of Proposed Rulemaking (OSHA-2019-0001)</h3>
-                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 18, marginBottom: 16 }}>
+                <div className="sds-nprm-row">
                   <div
                     style={{
                       width: 88,

@@ -213,6 +213,141 @@ html.kantumruy-pro font {
   font-optical-sizing: auto;
 }
 
+/* Google Translate <font> wrapper normalization across all languages */
+font {
+  font-size: inherit;
+  line-height: inherit;
+  letter-spacing: inherit;
+}
+
+/* Khmer typography: disable letter-spacing (prevents broken coeng/ligatures) & give vertical breathing room */
+html[data-lang="km"] h1,
+html[data-lang="km"] h2,
+html[data-lang="km"] h3,
+html[data-lang="km"] h4,
+html[data-lang="km"] h5,
+html[data-lang="km"] h6,
+html[data-lang="km"] .eyebrow,
+html[data-lang="km"] .mono,
+html[data-lang="km"] .btn,
+html[data-lang="km"] .nav-link,
+html[data-lang="km"] .filter-btn,
+html[data-lang="km"] .tag-chip,
+html[data-lang="km"] .footer-col h4,
+html[data-lang="km"] .stat-label,
+html[lang^="km"] h1,
+html[lang^="km"] h2,
+html[lang^="km"] h3,
+html[lang^="km"] h4,
+html[lang^="km"] h5,
+html[lang^="km"] h6,
+html[lang^="km"] .eyebrow,
+html[lang^="km"] .mono,
+html[lang^="km"] .btn,
+html[lang^="km"] .nav-link,
+html[lang^="km"] .filter-btn,
+html[lang^="km"] .tag-chip,
+html[lang^="km"] .footer-col h4,
+html[lang^="km"] .stat-label,
+html.kantumruy-pro h1,
+html.kantumruy-pro h2,
+html.kantumruy-pro h3,
+html.kantumruy-pro h4,
+html.kantumruy-pro .eyebrow,
+html.kantumruy-pro .mono,
+html.kantumruy-pro .btn,
+html.kantumruy-pro .nav-link,
+html.kantumruy-pro .filter-btn,
+html.kantumruy-pro .tag-chip {
+  letter-spacing: 0 !important;
+}
+
+html[data-lang="km"] h1,
+html[data-lang="km"] h2,
+html[data-lang="km"] h3,
+html[data-lang="km"] h4,
+html[lang^="km"] h1,
+html[lang^="km"] h2,
+html[lang^="km"] h3,
+html[lang^="km"] h4,
+html.kantumruy-pro h1,
+html.kantumruy-pro h2,
+html.kantumruy-pro h3,
+html.kantumruy-pro h4 {
+  line-height: 1.42;
+}
+
+html[data-lang="km"] body,
+html[data-lang="km"] p,
+html[data-lang="km"] .lead,
+html[data-lang="km"] li,
+html[lang^="km"] body,
+html[lang^="km"] p,
+html[lang^="km"] .lead,
+html[lang^="km"] li,
+html.kantumruy-pro body,
+html.kantumruy-pro p,
+html.kantumruy-pro .lead,
+html.kantumruy-pro li {
+  line-height: 1.78;
+}
+
+html[data-lang="km"] .btn,
+html[data-lang="km"] .eyebrow,
+html[data-lang="km"] .filter-btn,
+html[data-lang="km"] .tag-chip,
+html[lang^="km"] .btn,
+html[lang^="km"] .eyebrow,
+html[lang^="km"] .filter-btn,
+html[lang^="km"] .tag-chip,
+html.kantumruy-pro .btn,
+html.kantumruy-pro .eyebrow,
+html.kantumruy-pro .filter-btn,
+html.kantumruy-pro .tag-chip {
+  line-height: 1.5;
+}
+
+/* Multilingual overflow & wrapping protection (ES, FR, KM & long regulatory terms) */
+html,
+body {
+  overflow-x: clip;
+  max-width: 100%;
+}
+
+.grid-2 > *,
+.grid-3 > *,
+.grid-4 > *,
+.split-grid > *,
+.hero-inner > *,
+.sds-banner-inner > *,
+.footer-grid > * {
+  min-width: 0;
+}
+
+.card,
+.page-hero-inner,
+.hero-inner,
+.check-list li > span:last-child,
+.breadcrumb,
+.tag-chip,
+.filter-btn {
+  overflow-wrap: break-word;
+  word-break: break-word;
+}
+
+.sds-nprm-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 18px;
+  margin-bottom: 16px;
+}
+
+.responsive-media-row {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
 body {
   margin: 0;
   font-family: var(--font-sans);
@@ -3429,13 +3564,172 @@ html[data-theme="dark"] .rich-content [style*="rgb(0, 0, 0)"] {
 }
 
 @media (max-width: 640px) {
+  .container {
+    padding: 0 16px;
+  }
+
+  .header-inner {
+    height: 64px;
+    gap: 8px;
+  }
+
+  .brand-logo img,
+  html[data-theme="dark"] .brand-logo img {
+    height: 34px;
+    max-width: 124px;
+  }
+
+  .hero {
+    padding: 40px 0 64px;
+    min-height: auto;
+  }
+
+  .hero h1 {
+    font-size: clamp(1.68rem, 7.2vw, 2.25rem);
+    line-height: 1.24;
+  }
+
   .page-hero {
-    min-height: 360px;
-    padding: 52px 0 48px;
+    min-height: 300px;
+    padding: 44px 0 40px;
+  }
+
+  .page-hero h1 {
+    font-size: clamp(1.52rem, 6.8vw, 2.05rem);
+    line-height: 1.26;
+    overflow-wrap: break-word;
+  }
+
+  html[data-lang="km"] .hero h1,
+  html[data-lang="km"] .page-hero h1,
+  html[lang^="km"] .hero h1,
+  html[lang^="km"] .page-hero h1,
+  html.kantumruy-pro .hero h1,
+  html.kantumruy-pro .page-hero h1 {
+    font-size: clamp(1.42rem, 6.2vw, 1.9rem);
+    line-height: 1.44;
+  }
+
+  html[data-lang="es"] .hero h1,
+  html[data-lang="es"] .page-hero h1,
+  html[data-lang="fr"] .hero h1,
+  html[data-lang="fr"] .page-hero h1,
+  html[lang^="es"] .hero h1,
+  html[lang^="es"] .page-hero h1,
+  html[lang^="fr"] .hero h1,
+  html[lang^="fr"] .page-hero h1 {
+    font-size: clamp(1.48rem, 6.4vw, 1.95rem);
+    line-height: 1.28;
+    hyphens: auto;
+  }
+
+  .hero .lead,
+  .page-hero .lead,
+  .lead {
+    font-size: 0.96rem;
+    line-height: 1.68;
   }
 
   .section {
-    padding: 64px 0;
+    padding: 52px 0;
+  }
+
+  .section-sm {
+    padding: 36px 0;
+  }
+
+  .section-header {
+    margin-bottom: 28px;
+  }
+
+  .section-header h2,
+  h2 {
+    font-size: clamp(1.38rem, 5.8vw, 1.78rem);
+    line-height: 1.3;
+  }
+
+  html[data-lang="km"] h2,
+  html[lang^="km"] h2,
+  html.kantumruy-pro h2 {
+    line-height: 1.46;
+  }
+
+  .breadcrumb {
+    flex-wrap: wrap;
+    row-gap: 4px;
+    font-size: 0.78rem;
+    line-height: 1.45;
+  }
+
+  .eyebrow {
+    max-width: 100%;
+    white-space: normal;
+    line-height: 1.45;
+    border-radius: 14px;
+    font-size: 0.72rem;
+    padding: 6px 12px;
+    text-align: left;
+  }
+
+  .section-header.centered .eyebrow {
+    text-align: center;
+    justify-content: center;
+  }
+
+  .btn {
+    white-space: normal;
+    text-align: center;
+    max-width: 100%;
+    line-height: 1.4;
+    padding: 11px 16px;
+    font-size: 0.9rem;
+  }
+
+  .btn-sm {
+    padding: 9px 13px;
+    font-size: 0.84rem;
+  }
+
+  .btn-lg {
+    padding: 12px 18px;
+    font-size: 0.94rem;
+  }
+
+  .btn-group {
+    flex-direction: column;
+    align-items: stretch;
+    width: 100%;
+    gap: 10px;
+  }
+
+  .btn-group .btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .filter-bar {
+    gap: 8px;
+  }
+
+  .filter-btn {
+    max-width: 100%;
+    white-space: normal;
+    text-align: center;
+    line-height: 1.38;
+    padding: 8px 12px;
+    font-size: 0.82rem;
+  }
+
+  .tag-cloud {
+    gap: 8px;
+  }
+
+  .tag-chip {
+    max-width: 100%;
+    white-space: normal;
+    line-height: 1.42;
+    font-size: 0.82rem;
+    padding: 7px 11px;
   }
 
   .grid-2,
@@ -3443,21 +3737,85 @@ html[data-theme="dark"] .rich-content [style*="rgb(0, 0, 0)"] {
   .grid-4,
   .form-grid,
   .stats-grid,
-  .footer-grid {
+  .footer-grid,
+  .team-grid {
     grid-template-columns: 1fr;
+  }
+
+  .stats-strip {
+    margin-top: -28px;
   }
 
   .stat-item {
     border-right: none;
     border-bottom: 1px solid var(--border-subtle);
+    padding: 20px 18px;
   }
 
   .stat-item:last-child {
     border-bottom: none;
   }
 
+  .portal-dock {
+    padding: 18px 16px;
+  }
+
+  .portal-dock-header {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .portal-item {
+    padding: 12px;
+    gap: 12px;
+  }
+
+  .portal-item > div {
+    min-width: 0;
+  }
+
+  .cta-band {
+    padding: 26px 20px;
+    gap: 18px;
+  }
+
+  .cta-band h2 {
+    font-size: 1.38rem;
+    line-height: 1.32;
+  }
+
+  .cta-band .btn-group {
+    width: 100%;
+  }
+
+  .check-list li {
+    gap: 10px;
+  }
+
+  .check-list li > span:last-child {
+    min-width: 0;
+  }
+
+  .form-card {
+    padding: 22px 18px;
+  }
+
+  .sds-nprm-row {
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .responsive-media-row {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .policy-card {
+    padding: 22px 18px !important;
+  }
+
   .testimonial-stage {
-    padding: 26px 22px;
+    padding: 24px 18px;
   }
 
   .sds-banner {
@@ -3469,17 +3827,61 @@ html[data-theme="dark"] .rich-content [style*="rgb(0, 0, 0)"] {
     display: none;
   }
 
+  .search-trigger,
+  .theme-toggle,
+  .mobile-menu-btn {
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    justify-content: center;
+  }
+
   .header-actions {
     gap: 6px;
   }
 
   .lang-trigger {
+    height: 36px;
     padding: 0 8px;
     gap: 4px;
   }
 
   .lang-globe-icon {
     display: none;
+  }
+
+  .mobile-drawer-panel {
+    width: min(340px, 90vw);
+    padding: 18px 16px;
+    gap: 16px;
+  }
+
+  .lang-pills {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .mobile-nav-list a {
+    white-space: normal;
+    line-height: 1.45;
+    font-size: 0.94rem;
+    overflow-wrap: break-word;
+  }
+
+  .footer-bottom {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .footer-bottom > div {
+    flex-wrap: wrap;
+    gap: 10px 16px !important;
+  }
+
+  .table-wrap {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
   }
 
   .rich-content img.rte-img-left,
@@ -3619,5 +4021,22 @@ html[data-theme="dark"] .scroll-top-btn:hover {
     bottom: 16px;
     width: 42px;
     height: 42px;
+  }
+}
+
+@media (max-width: 400px) {
+  .brand-logo img,
+  html[data-theme="dark"] .brand-logo img {
+    height: 30px;
+    max-width: 108px;
+  }
+
+  .header-actions {
+    gap: 4px;
+  }
+
+  .lang-trigger {
+    padding: 0 6px;
+    font-size: 0.78rem;
   }
 }

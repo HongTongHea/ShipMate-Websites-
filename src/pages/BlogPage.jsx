@@ -113,7 +113,7 @@ export default function BlogPage() {
               ))}
             </div>
 
-            <div style={{ position: 'relative', minWidth: 250, flex: '0 1 300px' }}>
+            <div style={{ position: 'relative', minWidth: 0, width: '100%', flex: '1 1 240px', maxWidth: 340 }}>
               <span
                 style={{
                   position: 'absolute',

@@ -262,7 +262,7 @@ export default function ConsultingPage() {
           {/* Row 3: Compliance Reviews (All 18 Official Inspection Areas) */}
           <Reveal style={{ marginTop: 24 }}>
             <div className="card" style={{ padding: 32 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 14 }}>
+              <div className="responsive-media-row" style={{ gap: 14, marginBottom: 14 }}>
                 <div className="icon-box green" style={{ marginBottom: 0 }}>
                   <strong>06</strong>
                 </div>
@@ -311,7 +311,7 @@ export default function ConsultingPage() {
 
           <Reveal className="grid-2">
             <div className="card" style={{ padding: 28, display: 'flex', flexDirection: 'column', gap: 18 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 18 }}>
+              <div className="responsive-media-row">
                 <img
                   src={IMAGES.huntHeadshot}
                   alt="Steven C. Hunt, DGSA, CHMM, CDGP, CET, CDGT"
@@ -349,7 +349,7 @@ export default function ConsultingPage() {
             </div>
 
             <div className="card" style={{ padding: 28, display: 'flex', flexDirection: 'column', gap: 18 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 18 }}>
+              <div className="responsive-media-row">
                 <img
                   src={IMAGES.consultingField}
                   alt="Pamela C. Postuma — ShipMate Senior Consultant"

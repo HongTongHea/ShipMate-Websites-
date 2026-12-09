@@ -19,7 +19,7 @@ export default function PrivacyPolicyPage() {
 
       <section className="section">
         <div className="container" style={{ maxWidth: 860 }}>
-          <div className="card" style={{ padding: 40 }}>
+          <div className="card policy-card" style={{ padding: 40 }}>
             <h3>1. Information We Collect</h3>
             <p className="text-muted">
               ShipMate, Inc. collects contact and company details voluntarily submitted through our inquiry forms,

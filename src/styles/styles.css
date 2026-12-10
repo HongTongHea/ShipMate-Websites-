@@ -360,7 +360,7 @@ body {
     radial-gradient(circle at 10% 82%, rgba(21, 49, 89, 0.045), transparent 42%);
   background-attachment: fixed;
   -webkit-font-smoothing: antialiased;
-  overflow-x: hidden;
+  overflow-x: clip;
   transition: background-color var(--transition-base), color var(--transition-base);
 }
 

@@ -216,9 +216,6 @@ export default function Header({ onOpenSearch }) {
           </div>
 
           <nav className="mobile-nav-list">
-            <div style={{ marginBottom: 12 }}>
-              <LanguageSwitcher variant="pills" />
-            </div>
             <NavLink to="/" end>Home</NavLink>
             <NavLink to="/about">About Us</NavLink>
             <NavLink to="/services">Products &amp; Services</NavLink>

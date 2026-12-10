@@ -1,83 +1,65 @@
 import { useEffect, useRef, useState } from 'react';
 
 export const LANGUAGES = [
-  { code: 'en', short: 'En', badge: 'EN', name: 'English', native: 'English' },
-  { code: 'km', short: 'Kh', badge: 'KH', name: 'Khmer', native: 'ខ្មែរ' },
-  { code: 'es', short: 'Sp', badge: 'SP', name: 'Spanish', native: 'Español' },
-  { code: 'fr', short: 'Fr', badge: 'FR', name: 'French', native: 'Français' },
+  {
+    code: 'en',
+    short: 'En',
+    badge: 'EN',
+    name: 'English',
+    native: 'English',
+    country: 'United States',
+    flagUrl: 'https://flagcdn.com/w40/us.png',
+    flagUrl2x: 'https://flagcdn.com/w80/us.png',
+  },
+  {
+    code: 'km',
+    short: 'Kh',
+    badge: 'KH',
+    name: 'Khmer',
+    native: 'ខ្មែរ',
+    country: 'Cambodia',
+    flagUrl: 'https://flagcdn.com/w40/kh.png',
+    flagUrl2x: 'https://flagcdn.com/w80/kh.png',
+  },
+  {
+    code: 'es',
+    short: 'Sp',
+    badge: 'SP',
+    name: 'Spanish',
+    native: 'Español',
+    country: 'Spain',
+    flagUrl: 'https://flagcdn.com/w40/es.png',
+    flagUrl2x: 'https://flagcdn.com/w80/es.png',
+  },
+  {
+    code: 'fr',
+    short: 'Fr',
+    badge: 'FR',
+    name: 'French',
+    native: 'Français',
+    country: 'France',
+    flagUrl: 'https://flagcdn.com/w40/fr.png',
+    flagUrl2x: 'https://flagcdn.com/w80/fr.png',
+  },
 ];
 
 const VALID_CODES = new Set(LANGUAGES.map((l) => l.code));
 
 export function LangFlag({ code, size = 20 }) {
   const height = Math.round((size * 14) / 20);
-  switch (code) {
-    case 'km':
-      // Cambodia Flag (Blue / Red / Blue with Angkor Wat silhouette)
-      return (
-        <svg className="lang-flag-svg" width={size} height={height} viewBox="0 0 28 20" aria-hidden="true">
-          <rect width="28" height="20" fill="#032EA1" />
-          <rect y="5" width="28" height="10" fill="#E00025" />
-          {/* Angkor Wat white temple silhouette */}
-          <path
-            d="M8.5 13.8h11v-1h-.8v-1.6h-.7v-1.4l-.8-1-.8 1v1.4h-.8V8.5l-.8-1.4-.8-1.3-.8 1.3-.8 1.4v1.7h-.8V9.8l-.8-1-.8 1v1.4h-.7v1.6h-.8v1z"
-            fill="#FFFFFF"
-          />
-        </svg>
-      );
-    case 'es':
-      // Spain Flag (Red / Yellow / Red with coat-of-arms mark)
-      return (
-        <svg className="lang-flag-svg" width={size} height={height} viewBox="0 0 28 20" aria-hidden="true">
-          <rect width="28" height="20" fill="#AA151B" />
-          <rect y="5" width="28" height="10" fill="#F1BF00" />
-          <rect x="6.5" y="7.4" width="3.8" height="4.8" rx="0.8" fill="#AA151B" />
-          <rect x="7.3" y="8.2" width="2.2" height="3.2" rx="0.3" fill="#F1BF00" />
-          <circle cx="8.4" cy="6.8" r="0.9" fill="#AA151B" />
-        </svg>
-      );
-    case 'fr':
-      // France Flag (Blue / White / Red vertical tricolor)
-      return (
-        <svg className="lang-flag-svg" width={size} height={height} viewBox="0 0 28 20" aria-hidden="true">
-          <rect width="9.4" height="20" fill="#002395" />
-          <rect x="9.3" width="9.4" height="20" fill="#FFFFFF" />
-          <rect x="18.6" width="9.4" height="20" fill="#ED2939" />
-        </svg>
-      );
-    case 'en':
-    default:
-      // United States Flag (Red & White stripes + Navy Canton with stars)
-      return (
-        <svg className="lang-flag-svg" width={size} height={height} viewBox="0 0 28 20" aria-hidden="true">
-          <rect width="28" height="20" fill="#FFFFFF" />
-          <rect y="0" width="28" height="1.6" fill="#B22234" />
-          <rect y="3.1" width="28" height="1.6" fill="#B22234" />
-          <rect y="6.2" width="28" height="1.6" fill="#B22234" />
-          <rect y="9.3" width="28" height="1.6" fill="#B22234" />
-          <rect y="12.4" width="28" height="1.6" fill="#B22234" />
-          <rect y="15.5" width="28" height="1.6" fill="#B22234" />
-          <rect y="18.4" width="28" height="1.6" fill="#B22234" />
-          <rect width="12.5" height="10.9" fill="#3C3B6E" />
-          <g fill="#FFFFFF">
-            <circle cx="2.3" cy="2.1" r="0.65" />
-            <circle cx="5.1" cy="2.1" r="0.65" />
-            <circle cx="7.9" cy="2.1" r="0.65" />
-            <circle cx="10.5" cy="2.1" r="0.65" />
-            <circle cx="3.7" cy="4.2" r="0.65" />
-            <circle cx="6.5" cy="4.2" r="0.65" />
-            <circle cx="9.2" cy="4.2" r="0.65" />
-            <circle cx="2.3" cy="6.3" r="0.65" />
-            <circle cx="5.1" cy="6.3" r="0.65" />
-            <circle cx="7.9" cy="6.3" r="0.65" />
-            <circle cx="10.5" cy="6.3" r="0.65" />
-            <circle cx="3.7" cy="8.5" r="0.65" />
-            <circle cx="6.5" cy="8.5" r="0.65" />
-            <circle cx="9.2" cy="8.5" r="0.65" />
-          </g>
-        </svg>
-      );
-  }
+  const item = LANGUAGES.find((l) => l.code === code) || LANGUAGES[0];
+  return (
+    <img
+      src={item.flagUrl}
+      srcSet={`${item.flagUrl2x} 2x`}
+      alt={item.country}
+      className="lang-flag"
+      width={size}
+      height={height}
+      loading="eager"
+      decoding="async"
+    />
+  );
 }
 
 function readCookieLang() {

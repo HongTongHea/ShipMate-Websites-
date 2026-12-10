@@ -175,7 +175,7 @@ export default function LibraryPage() {
                 <a
                   className="btn btn-primary btn-sm"
                   style={{ justifyContent: 'space-between', width: '100%', textAlign: 'left', whiteSpace: 'normal' }}
-                  href={PORTALS.legalDb}
+                  href={PORTALS.hazdox}
                   target="_blank"
                   rel="noopener noreferrer"
                 >

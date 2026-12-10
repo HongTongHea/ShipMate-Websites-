@@ -2,7 +2,6 @@ import { useEffect } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { isAdminNavLocked } from './utils/adminAuth';
 import Layout from './components/Layout';
-import ScrollToTopButton from './components/ScrollToTopButton';
 import HomePage from './pages/HomePage';
 import AboutPage from './pages/AboutPage';
 import ServicesPage from './pages/ServicesPage';
@@ -46,31 +45,28 @@ export default function App() {
   }
 
   return (
-    <>
-      <Routes>
-        <Route element={<Layout />}>
-          <Route path="/" element={<HomePage />} />
-          <Route path="/about" element={<AboutPage />} />
-          <Route path="/services" element={<ServicesPage />} />
-          <Route path="/hazdox" element={<HazdoxPage />} />
-          <Route path="/training" element={<TrainingPage />} />
-          <Route path="/sds-compliance" element={<SdsCompliancePage />} />
-          <Route path="/consulting" element={<ConsultingPage />} />
-          <Route path="/legal" element={<LegalPage />} />
-          <Route path="/compliance-products" element={<ComplianceProductsPage />} />
-          <Route path="/kits" element={<KitsPage />} />
-          <Route path="/upcoming" element={<UpcomingPage />} />
-          <Route path="/library" element={<LibraryPage />} />
-          <Route path="/blog" element={<BlogPage />} />
-          <Route path="/blog/:slug" element={<BlogPostPage />} />
-          <Route path="/contact" element={<ContactPage />} />
-          <Route path="/privacy-policy" element={<PrivacyPolicyPage />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Route>
-        {/* Standalone Admin Portal — Separate Shell (No Public Navbar/Footer) */}
-        <Route path="/admin/*" element={<AdminDashboardPage />} />
-      </Routes>
-      <ScrollToTopButton />
-    </>
+    <Routes>
+      <Route element={<Layout />}>
+        <Route path="/" element={<HomePage />} />
+        <Route path="/about" element={<AboutPage />} />
+        <Route path="/services" element={<ServicesPage />} />
+        <Route path="/hazdox" element={<HazdoxPage />} />
+        <Route path="/training" element={<TrainingPage />} />
+        <Route path="/sds-compliance" element={<SdsCompliancePage />} />
+        <Route path="/consulting" element={<ConsultingPage />} />
+        <Route path="/legal" element={<LegalPage />} />
+        <Route path="/compliance-products" element={<ComplianceProductsPage />} />
+        <Route path="/kits" element={<KitsPage />} />
+        <Route path="/upcoming" element={<UpcomingPage />} />
+        <Route path="/library" element={<LibraryPage />} />
+        <Route path="/blog" element={<BlogPage />} />
+        <Route path="/blog/:slug" element={<BlogPostPage />} />
+        <Route path="/contact" element={<ContactPage />} />
+        <Route path="/privacy-policy" element={<PrivacyPolicyPage />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Route>
+      {/* Standalone Admin Portal — Separate Shell (No Public Navbar/Footer) */}
+      <Route path="/admin/*" element={<AdminDashboardPage />} />
+    </Routes>
   );
 }

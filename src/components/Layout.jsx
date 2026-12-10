@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import Header from './Header';
 import Footer from './Footer';
+import ScrollToTopButton from './ScrollToTopButton';
 import SearchModal from './SearchModal';
 
 export default function Layout() {
@@ -30,6 +31,7 @@ export default function Layout() {
         <Outlet />
       </main>
       <Footer />
+      <ScrollToTopButton />
       <SearchModal open={searchOpen} onClose={() => setSearchOpen(false)} />
     </>
   );

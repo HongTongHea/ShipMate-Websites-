@@ -325,28 +325,28 @@ export default function LibraryPage() {
         {activeForm && (
           <div className="modal-dialog modal-lg">
             <div className="modal-head">
-              <div>
+              <div style={{ minWidth: 0 }}>
                 <h4 style={{ margin: 0 }}>{activeForm.title}</h4>
                 <span className="mono text-muted" style={{ fontSize: '0.78rem' }}>{activeForm.meta}</span>
               </div>
-              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                <a className="btn btn-primary btn-sm" href={activeForm.pdf} target="_blank" rel="noopener noreferrer">
-                  Download Official PDF <ExternalIcon />
-                </a>
-                <a className="btn btn-outline btn-sm" href={activeForm.src} target="_blank" rel="noopener noreferrer">
-                  Full Image
-                </a>
-                <button className="icon-btn" type="button" onClick={() => setActiveForm(null)} aria-label="Close preview">
-                  &times;
-                </button>
-              </div>
+              <button className="icon-btn" type="button" onClick={() => setActiveForm(null)} aria-label="Close preview">
+                &times;
+              </button>
             </div>
             <div className="modal-body" style={{ background: 'var(--bg-alt)', textAlign: 'center' }}>
               <img
                 src={activeForm.src}
                 alt={activeForm.title}
-                style={{ margin: '0 auto', maxHeight: '70vh', width: 'auto', boxShadow: 'var(--shadow-md)', borderRadius: 'var(--radius-sm)' }}
+                style={{ margin: '0 auto', maxHeight: '62vh', width: 'auto', boxShadow: 'var(--shadow-md)', borderRadius: 'var(--radius-sm)' }}
               />
+            </div>
+            <div className="modal-foot">
+              <a className="btn btn-outline btn-sm" href={activeForm.src} target="_blank" rel="noopener noreferrer">
+                Full Image
+              </a>
+              <a className="btn btn-primary btn-sm" href={activeForm.pdf} target="_blank" rel="noopener noreferrer">
+                Download Official PDF <ExternalIcon />
+              </a>
             </div>
           </div>
         )}

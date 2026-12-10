@@ -2364,6 +2364,17 @@ html[data-theme="dark"] .filter-btn.active {
   overflow-y: auto;
 }
 
+.modal-foot {
+  padding: 16px 22px;
+  border-top: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
 .search-input-wrap {
   display: flex;
   align-items: center;
@@ -3938,6 +3949,30 @@ html[data-theme="dark"] .rich-content [style*="rgb(0, 0, 0)"] {
   .table-wrap {
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
+  }
+
+  .modal-backdrop {
+    padding: 14px;
+  }
+
+  .modal-head {
+    padding: 14px 16px;
+    align-items: flex-start;
+  }
+
+  .modal-body {
+    padding: 14px 16px;
+  }
+
+  .modal-foot {
+    padding: 14px 16px;
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .modal-foot .btn {
+    width: 100%;
+    justify-content: center;
   }
 
   .rich-content img.rte-img-left,

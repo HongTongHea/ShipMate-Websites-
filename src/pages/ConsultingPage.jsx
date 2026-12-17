@@ -271,7 +271,7 @@ export default function ConsultingPage() {
                   <h3 style={{ marginBottom: 0 }}>Compliance Reviews</h3>
                 </div>
               </div>
-              <p className="text-muted" style={{ fontSize: '0.95rem', lineHeight: 1.7, marginBottom: 22, maxWidth: 920 }}>
+              <p className="text-muted" style={{ fontSize: '0.95rem', lineHeight: 1.7, marginBottom: 22 }}>
                 Hazardous Materials Compliance Review &amp; Inspection projects will include a detailed review of
                 shipping, receiving, handling, storage &amp; warehousing. The various commodities shipped to and from
                 the facility will be inspected and will include a summary for the following areas:

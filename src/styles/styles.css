@@ -478,11 +478,12 @@ html[data-theme="dark"] .section-alt {
 }
 
 .section-header {
-  max-width: 720px;
+  max-width: 100%;
   margin-bottom: 48px;
 }
 
 .section-header.centered {
+  max-width: 820px;
   margin-left: auto;
   margin-right: auto;
   text-align: center;

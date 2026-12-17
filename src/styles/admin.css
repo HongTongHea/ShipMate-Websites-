@@ -44,11 +44,13 @@ html[data-theme="dark"] .adm-shell {
   padding: 2px 8px;
   background: #FFFFFF;
   border-bottom: 1px solid #E6E9EF;
+  border-right: 1px solid #E6E9EF;
   flex-shrink: 0;
 }
 
 html[data-theme="dark"] .adm-brand {
   border-bottom-color: #1E304A;
+  border-right-color: #1E304A;
 }
 
 .adm-brand-logo {

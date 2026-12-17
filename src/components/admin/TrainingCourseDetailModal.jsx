@@ -154,7 +154,7 @@ export default function TrainingCourseDetailModal({
                   className="btn btn-outline btn-sm"
                   onClick={() => onEdit(selectedCourse)}
                 >
-                  <EditIcon /> Edit Course
+                  <EditIcon /> Edit
                 </button>
               )}
             </div>

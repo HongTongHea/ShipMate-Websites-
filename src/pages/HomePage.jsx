@@ -1,9 +1,29 @@
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { IMAGES, PORTALS } from '../data/shipmateData';
 import { ArrowIcon, CheckIcon, ExternalIcon } from '../components/Icons';
 import TestimonialCarousel from '../components/TestimonialCarousel';
 import Reveal from '../components/Reveal';
 import useDocumentTitle from '../hooks/useDocumentTitle';
+
+const HERO_BG_SLIDES = [
+  { image: IMAGES.bgHomeLogistics, label: 'Global Hazmat Logistics' },
+  { image: IMAGES.bgAboutHeadquarters, label: 'About ShipMate' },
+  { image: IMAGES.bgServicesIntermodal, label: 'Products & Services' },
+  { image: IMAGES.bgAirHazdox, label: 'HazDox™ Documentation' },
+  { image: IMAGES.bgTrainingConsulting, label: 'Hazmat & DG Training' },
+  { image: IMAGES.bgSdsLaboratory, label: 'SDS & GHS Compliance' },
+  { image: IMAGES.bgConsultingStrategy, label: 'EHS & DG Consulting' },
+  { image: IMAGES.bgLegalEnforcement, label: 'Legal & Penalty Mitigation' },
+  { image: IMAGES.bgComplianceProducts, label: 'Compliance Products' },
+  { image: IMAGES.bgAutomotiveKits, label: 'Automotive Return Kits' },
+  { image: IMAGES.bgUpcomingWebinars, label: 'Upcoming Webinars' },
+  { image: IMAGES.bgComplianceLibrary, label: 'Compliance Library' },
+  { image: IMAGES.bgBlogNewsroom, label: 'Regulatory News & Blog' },
+  { image: IMAGES.bgContactOregon, label: 'Contact ShipMate HQ' },
+];
+
+const HERO_SLIDE_INTERVAL_MS = 5000;
 
 const HOME_SERVICE_CARDS = [
   { num: '01', title: 'Hazmat Training', desc: 'Online LMS, on-site facility workshops, and live regulatory webinars.', to: '/training', cls: '' },
@@ -18,12 +38,46 @@ const HOME_SERVICE_CARDS = [
 
 export default function HomePage() {
   useDocumentTitle('Dangerous Goods Training & Consulting');
+  const [activeSlide, setActiveSlide] = useState(0);
+  const [sliderPaused, setSliderPaused] = useState(false);
+
+  // Auto-advance hero background slider
+  useEffect(() => {
+    if (sliderPaused) return undefined;
+    const timer = window.setInterval(() => {
+      setActiveSlide((prev) => (prev + 1) % HERO_BG_SLIDES.length);
+    }, HERO_SLIDE_INTERVAL_MS);
+    return () => window.clearInterval(timer);
+  }, [sliderPaused, activeSlide]);
+
+  // Preload next slide image for smooth zero-flicker crossfade
+  useEffect(() => {
+    const nextIdx = (activeSlide + 1) % HERO_BG_SLIDES.length;
+    const preloadImg = new window.Image();
+    preloadImg.src = encodeURI(HERO_BG_SLIDES[nextIdx].image);
+  }, [activeSlide]);
+
+  const goPrevSlide = () => {
+    setActiveSlide((prev) => (prev - 1 + HERO_BG_SLIDES.length) % HERO_BG_SLIDES.length);
+  };
+
+  const goNextSlide = () => {
+    setActiveSlide((prev) => (prev + 1) % HERO_BG_SLIDES.length);
+  };
 
   return (
     <>
-      {/* Hero Section */}
+      {/* Hero Section with Auto-Sliding Multi-Page Background */}
       <section className="hero">
-        <div className="hero-bg" style={{ backgroundImage: `url('${IMAGES.heroOceanSky}')` }} />
+        <div className="hero-bg-slider" aria-hidden="true">
+          {HERO_BG_SLIDES.map((slide, idx) => (
+            <div
+              key={slide.label}
+              className={`hero-bg hero-bg-slide${idx === activeSlide ? ' is-active' : ''}`}
+              style={{ backgroundImage: `url("${encodeURI(slide.image)}")` }}
+            />
+          ))}
+        </div>
         <div className="hero-overlay" />
         <div className="container hero-inner">
           <div>
@@ -101,6 +155,52 @@ export default function HomePage() {
               </a>
             </div>
           </aside>
+        </div>
+
+        {/* Hero Background Slider Controls */}
+        <div className="container hero-slider-bar">
+          <div
+            className="hero-slider-controls"
+            role="region"
+            aria-label="Hero background slideshow"
+            onMouseEnter={() => setSliderPaused(true)}
+            onMouseLeave={() => setSliderPaused(false)}
+          >
+            <button
+              type="button"
+              className="hero-slider-nav"
+              onClick={goPrevSlide}
+              aria-label="Previous background slide"
+            >
+              &#8249;
+            </button>
+            <div className="hero-slider-dots" role="tablist" aria-label="Choose hero background">
+              {HERO_BG_SLIDES.map((slide, idx) => (
+                <button
+                  key={slide.label}
+                  type="button"
+                  role="tab"
+                  aria-selected={idx === activeSlide}
+                  aria-label={`Slide ${idx + 1}: ${slide.label}`}
+                  title={slide.label}
+                  className={`hero-slider-dot${idx === activeSlide ? ' is-active' : ''}`}
+                  onClick={() => setActiveSlide(idx)}
+                />
+              ))}
+            </div>
+            <button
+              type="button"
+              className="hero-slider-nav"
+              onClick={goNextSlide}
+              aria-label="Next background slide"
+            >
+              &#8250;
+            </button>
+            <span className="hero-slider-caption mono">
+              {String(activeSlide + 1).padStart(2, '0')} / {String(HERO_BG_SLIDES.length).padStart(2, '0')} &bull;{' '}
+              {HERO_BG_SLIDES[activeSlide].label}
+            </span>
+          </div>
         </div>
       </section>
 

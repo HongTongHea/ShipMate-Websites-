@@ -10,6 +10,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { REAL_BLOG_POSTS } from '../src/data/blogData.js';
 import { SAMPLE_CLIENTS } from '../src/data/shipmateData.js';
+import { DEFAULT_TRAINING_COURSES, normalizeTrainingCategory } from '../src/data/trainingData.js';
 
 const DEFAULT_CLIENT_SECTORS = Object.fromEntries(
   SAMPLE_CLIENTS.map((g, idx) => [g.id, { id: g.id, sector: g.sector, order: idx + 1 }])
@@ -550,6 +551,7 @@ async function initDatabase() {
       created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
       updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
       PRIMARY KEY (id),
+      UNIQUE KEY uniq_sample_client_sector_name (sector_id, name),
       KEY idx_sample_clients_sector (sector_id),
       KEY idx_sample_clients_sort (sort_order)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
@@ -566,11 +568,44 @@ async function initDatabase() {
     }
     if (seedClientRows.length > 0) {
       await pool.query(
-        'INSERT INTO sample_clients (name, sector_id, sector_label, website_url, sort_order) VALUES ?',
+        'INSERT IGNORE INTO sample_clients (name, sector_id, sector_label, website_url, sort_order) VALUES ?',
         [seedClientRows]
       );
       console.log(`Seeded ${seedClientRows.length} sample clients into ${DB_CONFIG.database}.sample_clients`);
     }
+  }
+
+  // Ensure training_courses table exists & seed default 16 ShipMate course syllabi if empty
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS training_courses (
+      id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+      title VARCHAR(255) NOT NULL,
+      category VARCHAR(40) NOT NULL DEFAULT 'dg-transport',
+      badge_label VARCHAR(120) NOT NULL DEFAULT 'COURSE SYLLABUS PDF',
+      pdf_url VARCHAR(500) NOT NULL,
+      sort_order INT NOT NULL DEFAULT 0,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      PRIMARY KEY (id),
+      KEY idx_training_courses_category (category),
+      KEY idx_training_courses_sort (sort_order)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `);
+
+  const [[{ trainingCount }]] = await pool.query('SELECT COUNT(*) AS trainingCount FROM training_courses');
+  if (trainingCount === 0 && Array.isArray(DEFAULT_TRAINING_COURSES) && DEFAULT_TRAINING_COURSES.length > 0) {
+    const seedCourseRows = DEFAULT_TRAINING_COURSES.map((c, idx) => [
+      c.title,
+      normalizeTrainingCategory(c.category),
+      c.badge_label || 'COURSE SYLLABUS PDF',
+      c.pdf_url,
+      Number(c.sort_order || idx + 1),
+    ]);
+    await pool.query(
+      'INSERT INTO training_courses (title, category, badge_label, pdf_url, sort_order) VALUES ?',
+      [seedCourseRows]
+    );
+    console.log(`Seeded ${seedCourseRows.length} training courses into ${DB_CONFIG.database}.training_courses`);
   }
 
   // Seed default email settings row if missing
@@ -1308,6 +1343,109 @@ app.delete('/api/clients/:id', requireAdminAuth, requirePermission('delete'), as
     const id = Number(req.params.id);
     const [delRes] = await db.query('DELETE FROM sample_clients WHERE id = ?', [id]);
     if (!delRes.affectedRows) return res.status(404).json({ ok: false, error: 'Client not found.' });
+    res.json({ ok: true, deletedId: id });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+function mapTrainingCourseRow(row) {
+  return {
+    id: Number(row.id),
+    title: row.title,
+    category: normalizeTrainingCategory(row.category),
+    badge_label: row.badge_label || 'COURSE SYLLABUS PDF',
+    pdf_url: row.pdf_url,
+    pdf: row.pdf_url,
+    sort_order: Number(row.sort_order || 0),
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+  };
+}
+
+app.get('/api/training/courses', async (req, res) => {
+  try {
+    const db = await getPool();
+    const { category, search } = req.query;
+    const clauses = [];
+    const params = [];
+    if (category && category !== 'all') {
+      clauses.push('category = ?');
+      params.push(normalizeTrainingCategory(category));
+    }
+    if (search && String(search).trim()) {
+      clauses.push('(title LIKE ? OR badge_label LIKE ? OR pdf_url LIKE ?)');
+      const like = `%${String(search).trim()}%`;
+      params.push(like, like, like);
+    }
+    const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
+    const [rows] = await db.query(`SELECT * FROM training_courses ${where} ORDER BY id DESC`, params);
+    res.json({ ok: true, courses: rows.map(mapTrainingCourseRow) });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+app.post('/api/training/courses', requireAdminAuth, requirePermission('create'), upload.single('pdfFile'), async (req, res) => {
+  try {
+    const db = await getPool();
+    const title = String(req.body?.title || '').trim();
+    const category = normalizeTrainingCategory(req.body?.category);
+    const badgeLabel = String(req.body?.badge_label || 'COURSE SYLLABUS PDF').trim() || 'COURSE SYLLABUS PDF';
+    const pdfUrl = req.file ? `/uploads/pdfs/${req.file.filename}` : String(req.body?.pdf_url || req.body?.pdf || '').trim();
+    let sortOrder = Number(req.body?.sort_order);
+    if (!title) return res.status(400).json({ ok: false, error: 'Course title is required.' });
+    if (!pdfUrl) return res.status(400).json({ ok: false, error: 'Course Syllabus PDF (URL or uploaded file) is required.' });
+    if (!Number.isFinite(sortOrder) || sortOrder <= 0) {
+      const [[maxRow]] = await db.query('SELECT COALESCE(MAX(sort_order), 0) AS m FROM training_courses');
+      sortOrder = Number(maxRow?.m || 0) + 1;
+    }
+    const [insertRes] = await db.query(
+      'INSERT INTO training_courses (title, category, badge_label, pdf_url, sort_order) VALUES (?, ?, ?, ?, ?)',
+      [title, category, badgeLabel, pdfUrl, sortOrder]
+    );
+    const [[created]] = await db.query('SELECT * FROM training_courses WHERE id = ?', [insertRes.insertId]);
+    res.status(201).json({ ok: true, course: mapTrainingCourseRow(created) });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+app.put('/api/training/courses/:id', requireAdminAuth, requirePermission('edit'), upload.single('pdfFile'), async (req, res) => {
+  try {
+    const db = await getPool();
+    const id = Number(req.params.id);
+    const [[existing]] = await db.query('SELECT * FROM training_courses WHERE id = ? LIMIT 1', [id]);
+    if (!existing) return res.status(404).json({ ok: false, error: 'Training course not found.' });
+    const title = String(req.body?.title ?? existing.title).trim();
+    const category = normalizeTrainingCategory(req.body?.category ?? existing.category);
+    const badgeLabel = String(req.body?.badge_label ?? existing.badge_label ?? 'COURSE SYLLABUS PDF').trim() || 'COURSE SYLLABUS PDF';
+    const pdfUrl = req.file
+      ? `/uploads/pdfs/${req.file.filename}`
+      : String(req.body?.pdf_url || req.body?.pdf || existing.pdf_url).trim();
+    const sortOrder =
+      req.body?.sort_order !== undefined && req.body?.sort_order !== ''
+        ? Number(req.body.sort_order) || 0
+        : Number(existing.sort_order || 0);
+    if (!title) return res.status(400).json({ ok: false, error: 'Course title is required.' });
+    if (!pdfUrl) return res.status(400).json({ ok: false, error: 'Course Syllabus PDF is required.' });
+    await db.query(
+      'UPDATE training_courses SET title = ?, category = ?, badge_label = ?, pdf_url = ?, sort_order = ? WHERE id = ?',
+      [title, category, badgeLabel, pdfUrl, sortOrder, id]
+    );
+    const [[updated]] = await db.query('SELECT * FROM training_courses WHERE id = ?', [id]);
+    res.json({ ok: true, course: mapTrainingCourseRow(updated) });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+app.delete('/api/training/courses/:id', requireAdminAuth, requirePermission('delete'), async (req, res) => {
+  try {
+    const db = await getPool();
+    const id = Number(req.params.id);
+    const [delRes] = await db.query('DELETE FROM training_courses WHERE id = ?', [id]);
+    if (!delRes.affectedRows) return res.status(404).json({ ok: false, error: 'Training course not found.' });
     res.json({ ok: true, deletedId: id });
   } catch (err) {
     res.status(500).json({ ok: false, error: err.message });
@@ -2673,7 +2811,7 @@ app.delete('/api/inquiries/hazdox/:id', requireAdminAuth, requirePermission('del
 });
 
 // ==================== DATABASE BACKUP & RESTORE (SQL) ====================
-const BACKUP_TABLES = ['admin_users', 'categories', 'library_forms', 'blog_posts', 'client_industries', 'sample_clients', 'email_settings', 'hazdox_inquiries'];
+const BACKUP_TABLES = ['admin_users', 'categories', 'library_forms', 'blog_posts', 'client_industries', 'sample_clients', 'training_courses', 'email_settings', 'hazdox_inquiries'];
 const ALLOWED_BACKUP_TABLE_SET = new Set(BACKUP_TABLES);
 
 function escapeMySqlLiteral(value) {

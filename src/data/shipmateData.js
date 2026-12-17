@@ -1,5 +1,5 @@
 export const IMAGES = {
-  logo: "/images/logo-shipmate.png",
+  logo: "/images/shipmate_logo.png",
   heroOceanSky: "/images/backgrounds/bg-home-logistics.jpg",
   bgHomeLogistics: "/images/backgrounds/bg-home-logistics.jpg",
   bgAboutHeadquarters: "/images/backgrounds/bg-about-us.jpg",
@@ -422,256 +422,609 @@ export const INSTRUCTORS_AND_STAFF = [
 
 export const SAMPLE_CLIENTS = [
   {
-    id: "aerospace",
-    sector: "Aerospace",
-    clients: [
-      ["The Boeing Company", "https://www.boeing.com/"],
+    "id": "aerospace",
+    "sector": "Aerospace",
+    "clients": [
       [
-        "Thales Alenia Space",
-        "https://www.thalesgroup.com/en/global/activities/space",
+        "The Boeing Company",
+        "https://www.boeing.com/"
       ],
-      ["Japan Space Agency (JAXA)", "https://global.jaxa.jp/"],
-      ["Northrop Grumman", "https://www.northropgrumman.com/"],
-      ["Mercury Air Group", "https://mercuryair.com/"],
-      ["Polar Air Cargo", "https://www.polaraircargo.com/"],
-      ["VMS Aircraft Company", "http://www.vmsaircraft.com/"],
-      ["Airbus Defense", "https://www.airbus.com/defence.html"],
-      ["The Bolloré Group", "https://www.bollore.com/en/"],
-    ],
+      [
+        "Thales Alena Space",
+        "https://www.thalesgroup.com/en/global/activities/space"
+      ],
+      [
+        "Japan Space Agency",
+        "https://global.jaxa.jp/"
+      ],
+      [
+        "Northrop Grumman",
+        "https://www.northropgrumman.com/"
+      ],
+      [
+        "Mercury Air Group",
+        "https://mercuryair.com/"
+      ],
+      [
+        "Polar Air Cargo",
+        "https://www.polaraircargo.com/"
+      ],
+      [
+        "VMS Aircraft Company",
+        "http://www.vmsaircraft.com/"
+      ],
+      [
+        "Airbus Defense",
+        "https://www.airbus.com/defence.html"
+      ],
+      [
+        "The Bolloré Group",
+        "https://www.bollore.com/en/"
+      ]
+    ]
   },
   {
-    id: "automotive",
-    sector: "Automotive",
-    clients: [
-      ["Mazda North American Operations (MNAO)", "https://www.mazdausa.com/"],
+    "id": "automotive",
+    "sector": "Automotive",
+    "clients": [
+      [
+        "Mazda North American Operations (MNAO)",
+        "https://www.mazdausa.com/"
+      ],
       [
         "BMW North America",
-        "https://www.bmwusa.com/about/bmw-of-north-america.html",
+        "https://www.bmwusa.com/about/bmw-of-north-america.html"
       ],
-      ["Mercedes-Benz USA", "https://www.mbusa.com/en/home"],
-      ["Volkswagen of America", "https://www.vw.com/en.html"],
-      ["Volkswagen of Canada", "https://www.vw.ca/en.html"],
-      ["Toyota Motor Corporation", "https://global.toyota/en/"],
-      ["Toyota Motor Sales, USA, Inc.", "https://www.toyota.com/usa/"],
-      ["Honda Motor America", "https://www.honda.com/"],
+      [
+        "Mercedes-Benz USA",
+        "https://www.mbusa.com/en/home"
+      ],
+      [
+        "Volkswagen of America",
+        "https://www.vw.com/en.html"
+      ],
+      [
+        "Volkswagen of Canada",
+        "https://www.vw.ca/en.html"
+      ],
+      [
+        "Toyota Motor Corporation",
+        "https://global.toyota/en/"
+      ],
+      [
+        "Toyota Motor Sales, USA, Inc.",
+        "https://www.toyota.com/usa/"
+      ],
+      [
+        "Honda Motor America",
+        "https://www.honda.com/"
+      ],
       [
         "Nissan North America",
-        "https://www.nissanusa.com/about/corporate-information.html",
+        "https://www.nissanusa.com/about/corporate-information.html"
       ],
-      ["Hyundai", "https://www.hyundaiusa.com/us/en"],
-      ["Kia Motors America", "https://www.kia.com/us/en"],
+      [
+        "Hyundai",
+        "https://www.hyundaiusa.com/us/en"
+      ],
+      [
+        "Kia Motors America",
+        "https://www.kia.com/us/en"
+      ],
       [
         "Mobis Parts America LLC",
-        "https://en.mobis.co.kr/en/warehousemapf/contentsid/2137/index.do",
+        "https://en.mobis.co.kr/en/warehousemapf/contentsid/2137/index.do"
       ],
-      ["Subaru Motors of America", "https://www.subaru.com/index.html"],
-      ["Ford Motor Company", "https://www.ford.com/"],
-      ["General Motors Corporation", "https://www.gm.com/"],
-      ["Harley-Davidson", "https://www.harley-davidson.com/us/en/index.html"],
-      ["Kawasaki Motors Corporation, USA", "https://www.kawasaki.com/en-us/"],
-      ["Volvo Cars of North America", "https://www.volvocars.com/us"],
-      ["Toyota de Puerto Rico", "https://www.toyotapr.com/"],
-    ],
+      [
+        "Subaru Motors of America",
+        "https://www.subaru.com/index.html"
+      ],
+      [
+        "Ford Motor Company",
+        "https://www.ford.com/"
+      ],
+      [
+        "General Motors Corporation",
+        "https://www.gm.com/"
+      ],
+      [
+        "Harley-Davidson",
+        "https://www.harley-davidson.com/us/en/index.html"
+      ],
+      [
+        "Kawasaki Motors Corporation, USA",
+        "https://www.kawasaki.com/en-us/"
+      ],
+      [
+        "Volvo Cars of North America",
+        "https://www.volvocars.com/us"
+      ],
+      [
+        "Toyota de Puerto Rico",
+        "https://www.toyotapr.com/"
+      ]
+    ]
   },
   {
-    id: "cosmetics",
-    sector: "Cosmetics",
-    clients: [
-      ["OPI", "https://www.opi.com/"],
-      ["Creative Nail Design", "https://cnd.com/"],
-      ["Cosmo Cosmetics", "https://www.cosmeticcosmos.com/"],
+    "id": "cosmetics",
+    "sector": "Cosmetics",
+    "clients": [
       [
-        "L’Oréal Products",
-        "https://www.lorealparisusa.com/products/skin-care.aspx",
+        "OPI",
+        "https://www.opi.com/"
       ],
-      ["Carson Products", "https://carsonteam.com/products-services/"],
-      ["John Paul Mitchell Systems", "https://www.paulmitchell.com/"],
-      ["Joico", "https://www.joico.com/"],
-      ["Schwarzkopf", "https://www.schwarzkopf.com/en/home.html"],
-      ["Givenchy", "https://www.givenchy.com/us/en-US/homepage"],
+      [
+        "Creative Nail Design",
+        "https://cnd.com/"
+      ],
+      [
+        "Cosmo Cosmetics",
+        "https://www.cosmeticcosmos.com/"
+      ],
+      [
+        "L'oreal Products",
+        "https://www.lorealparisusa.com/products/skin-care.aspx"
+      ],
+      [
+        "Carson Products",
+        "https://carsonteam.com/products-services/"
+      ],
+      [
+        "John Paul Mitchell Systems",
+        "https://www.paulmitchell.com/"
+      ],
+      [
+        "Joico",
+        "https://www.joico.com/"
+      ],
+      [
+        "Schwarzkopf",
+        "https://www.schwarzkopf.com/en/home.html"
+      ],
+      [
+        "Givenchy",
+        "https://www.givenchy.com/us/en-US/homepage"
+      ],
       [
         "Randall International",
-        "https://www.bruttenglobal.com/portfolio/randall-international/",
+        "https://www.bruttenglobal.com/portfolio/randall-international/"
       ],
-      ["Enjoy", "https://www.enjoy.com/en-us/"],
-      ["KDS", "https://www.kds.com/"],
-      ["Colomer", "http://www.colomer.com/"],
-      ["Barefoot Venus", "https://barefootvenus.com/"],
-      ["SweetSquared", "https://www.sweetsquared.com/"],
-      ["Dr. Organics LLC", "https://drorganic.co.uk/"],
-      ["GK Hair", "https://www.gkhair.com/"],
-      ["Japonesque", "https://japonesque.com/"],
-    ],
+      [
+        "Enjoy",
+        "https://www.enjoy.com/en-us/"
+      ],
+      [
+        "KDS",
+        "https://www.kds.com/"
+      ],
+      [
+        "Colomer",
+        "http://www.colomer.com/"
+      ],
+      [
+        "Barefoot Venus",
+        "https://barefootvenus.com/"
+      ],
+      [
+        "SweetSquared",
+        "https://www.sweetsquared.com/"
+      ],
+      [
+        "Dr. Organics LLC",
+        "https://drorganic.co.uk/"
+      ],
+      [
+        "GK Hair",
+        "https://www.gkhair.com/"
+      ],
+      [
+        "Japonesque",
+        "https://japonesque.com/"
+      ]
+    ]
   },
   {
-    id: "chemical",
-    sector: "Chemical",
-    clients: [
-      ["BASF", "https://www.basf.com/us/en.html"],
-      ["Petroleos de Venezuela (Pequiven)", "http://www.pequiven.com/"],
-      ["Air Liquide", "https://www.airliquide.com/"],
-      ["Air Products, LLC", "https://www.airproducts.com/"],
-      ["Los Angeles Chemical Company", "http://www.lacco.com/"],
-      ["Acid Products Company", "https://www.acidproducts.net/"],
-      ["Rhodia", "https://www.solvay.com/"],
+    "id": "chemical",
+    "sector": "Chemical",
+    "clients": [
+      [
+        "BASF",
+        "https://www.basf.com/us/en.html"
+      ],
+      [
+        "Petroleos de Venezuela (Pequiven)",
+        "http://www.pequiven.com/"
+      ],
+      [
+        "Air Liquide",
+        "https://www.airliquide.com/"
+      ],
+      [
+        "Air Products, LLC",
+        "https://www.airliquide.com/"
+      ],
+      [
+        "Los Angeles Chemical Company",
+        "http://www.lacco.com/"
+      ],
+      [
+        "Acid Products Company",
+        "https://www.acidproducts.net/"
+      ],
+      [
+        "Rhodia",
+        "https://rhodiapads.com/"
+      ],
       [
         "BP Arco",
-        "https://www.bp.com/en_us/united-states/home/where-we-operate/california.html",
+        "https://www.bp.com/en_us/united-states/home/where-we-operate/california.html"
+      ]
+    ]
+  },
+  {
+    "id": "communications",
+    "sector": "Communications",
+    "clients": [
+      [
+        "Honeywell Corporation",
+        "https://www.honeywell.com/en-us"
       ],
-    ],
+      [
+        "Motorola",
+        "https://www.motorola.com/us/"
+      ]
+    ]
   },
   {
-    id: "communications",
-    sector: "Communications",
-    clients: [
-      ["Honeywell Corporation", "https://www.honeywell.com/en-us"],
-      ["Motorola", "https://www.motorola.com/us/"],
-    ],
+    "id": "consumer-products",
+    "sector": "Consumer Products",
+    "clients": [
+      [
+        "WD-40 Company",
+        "https://wd40company.com/"
+      ],
+      [
+        "Weber-Stephen Company",
+        "https://www.weber.com/US/en/home/"
+      ],
+      [
+        "Cargill Corporation",
+        "https://www.cargill.com/"
+      ],
+      [
+        "McMaster-Carr Supply Company",
+        "https://www.mcmaster.com/"
+      ],
+      [
+        "Alltrista",
+        "https://jadexinc.com/alltrista/"
+      ],
+      [
+        "Wynn's Oil",
+        "https://wynnsusa.com/products/engine/friction-proofing-synthetic-engine-oil-treatment/"
+      ],
+      [
+        "PLZ Aeroscience",
+        "https://plzaeroscience.com/"
+      ],
+      [
+        "KIK Custom Products",
+        "https://www.kikcorp.com/"
+      ],
+      [
+        "Justice Brothers",
+        "https://justicebrothers.com/"
+      ],
+      [
+        "Kraft Foods",
+        "https://www.kraftheinzcompany.com/"
+      ],
+      [
+        "Lane Automotive",
+        "https://www.laneautomotive.com/"
+      ],
+      [
+        "Worldpac",
+        "http://www.worldpac.com/"
+      ],
+      [
+        "Bissell Homecare",
+        "https://www.bissell.com/"
+      ],
+      [
+        "Birchwood Casey",
+        "https://www.birchwoodcasey.com/"
+      ],
+      [
+        "Jason Mark",
+        "https://jasonmarkk.com/"
+      ]
+    ]
   },
   {
-    id: "consumer-products",
-    sector: "Consumer Products",
-    clients: [
-      ["WD-40 Company", "https://wd40company.com/"],
-      ["Weber-Stephen Company", "https://www.weber.com/US/en/home/"],
-      ["Cargill Corporation", "https://www.cargill.com/"],
-      ["McMaster-Carr Supply Company", "https://www.mcmaster.com/"],
-      ["Alltrista", "https://jadexinc.com/alltrista/"],
-      ["Wynn’s Oil", "https://wynnsusa.com/"],
-      ["PLZ Aeroscience", "https://plzaeroscience.com/"],
-      ["KIK Custom Products", "https://www.kikcorp.com/"],
-      ["Justice Brothers", "https://justicebrothers.com/"],
-      ["Kraft Foods", "https://www.kraftheinzcompany.com/"],
-      ["Lane Automotive", "https://www.laneautomotive.com/"],
-      ["Worldpac", "http://www.worldpac.com/"],
-      ["Bissell Homecare", "https://www.bissell.com/"],
-      ["Birchwood Casey", "https://www.birchwoodcasey.com/"],
-      ["Jason Markk", "https://jasonmarkk.com/"],
-    ],
+    "id": "electronics",
+    "sector": "Electronics, Technology & Computers",
+    "clients": [
+      [
+        "ADI",
+        "https://www.adiglobaldistribution.us/"
+      ],
+      [
+        "Mercury Instruments",
+        "https://mercury-instruments.com/"
+      ],
+      [
+        "Teledyne Systems",
+        "http://www.teledyne.com/"
+      ],
+      [
+        "Sony",
+        "https://www.sony.com/"
+      ],
+      [
+        "Zebra Technologies Corporation",
+        "https://www.zebra.com/us/en.html"
+      ],
+      [
+        "Metrologic",
+        "https://www.metrologicgroup.com/"
+      ],
+      [
+        "Hewlett-Packard",
+        "https://www8.hp.com/us/en/home.html"
+      ],
+      [
+        "Texas Instruments",
+        "https://www.ti.com/"
+      ],
+      [
+        "Intel Corporation",
+        "https://www.intel.com/content/www/us/en/homepage.html"
+      ]
+    ]
   },
   {
-    id: "electronics",
-    sector: "Electronics, Technology & Computers",
-    clients: [
-      ["ADI", "https://www.adiglobaldistribution.us/"],
-      ["Mercury Instruments", "https://mercury-instruments.com/"],
-      ["Teledyne Systems", "http://www.teledyne.com/"],
-      ["Sony", "https://www.sony.com/"],
-      ["Zebra Technologies Corporation", "https://www.zebra.com/us/en.html"],
-      ["Metrologic", "https://www.metrologicgroup.com/"],
-      ["Hewlett-Packard", "https://www.hp.com/us-en/home.html"],
-      ["Texas Instruments", "https://www.ti.com/"],
-      ["Intel Corporation", "https://www.intel.com/"],
-    ],
-  },
-  {
-    id: "government",
-    sector: "Government",
-    clients: [
-      ["US Department of Transportation", "https://www.transportation.gov/"],
-      ["US Coast Guard", "https://www.gocoastguard.com/"],
-      ["US Customs & Border Protection", "https://www.cbp.gov/"],
-      ["Houston Fire Department", "http://www.houstontx.gov/fire/"],
-      ["Portland Fire Department", "https://www.portlandoregon.gov/fire/"],
+    "id": "government",
+    "sector": "Government",
+    "clients": [
+      [
+        "US Department of Transportation",
+        "https://www.transportation.gov/"
+      ],
+      [
+        "US Coast Guard",
+        "https://www.gocoastguard.com/"
+      ],
+      [
+        "US Customs & Border Protection",
+        "https://www.cbp.gov/"
+      ],
+      [
+        "Houston Fire Department",
+        "http://www.houstontx.gov/fire/"
+      ],
+      [
+        "Portland Fire Department",
+        "https://www.portlandoregon.gov/fire/"
+      ],
       [
         "Cloverdale Volunteer Fire Department",
-        "https://www.cloverdalefire.com/",
+        "https://www.cloverdalefire.com/"
       ],
-      ["Los Angeles Fire Department", "https://www.lafd.org/"],
-      ["Long Beach Fire Department", "http://www.longbeach.gov/fire/"],
-      ["Oregon OSHA", "https://osha.oregon.gov/"],
-      ["Federal Aviation Administration", "https://www.faa.gov/"],
+      [
+        "Los Angeles Fire Department",
+        "https://www.lafd.org/"
+      ],
+      [
+        "Long Beach Fire Department",
+        "http://www.longbeach.gov/fire/"
+      ],
+      [
+        "Oregon OSHA",
+        "https://osha.oregon.gov/Pages/index.aspx"
+      ],
+      [
+        "Federal Aviation Administration",
+        "https://www.faa.gov/"
+      ],
       [
         "US DOT Transportation Safety Institute",
-        "https://www.transportation.gov/transportation-safety-institute",
+        "https://www.transportation.gov/transportation-safety-institute"
       ],
       [
         "Federal Motor Carrier Safety Administration",
-        "https://www.fmcsa.dot.gov/",
+        "https://www.fmcsa.dot.gov/"
       ],
-      ["City of Los Angeles", "https://www.lacity.gov/"],
-    ],
+      [
+        "City of Los Angeles",
+        "https://www.lafd.org/"
+      ]
+    ]
   },
   {
-    id: "manufacturing",
-    sector: "Manufacturing",
-    clients: [
-      ["John Deere & Company", "https://www.deere.com/en/index.html"],
-      ["Mercury Marine", "https://www.mercurymarine.com/en/us/"],
-      ["Nanosteel", "https://nanosteelco.com/"],
-      ["Toyota Racing Development, Inc.", "https://www.trdusa.com/"],
+    "id": "manufacturing",
+    "sector": "Manufacturing",
+    "clients": [
+      [
+        "John Deere & Company",
+        "https://www.deere.com/en/index.html"
+      ],
+      [
+        "Mercury Marine",
+        "https://www.mercurymarine.com/en/us/"
+      ],
+      [
+        "Nanosteel",
+        "https://nanosteelco.com/"
+      ],
+      [
+        "Toyota Racing Development, Inc.",
+        "https://www.trdusa.com/"
+      ],
       [
         "Honda Motor Manufacturing",
-        "https://hondainamerica.com/manufacturing/",
+        "https://hondainamerica.com/manufacturing/"
       ],
-      ["Kawasaki Motor Manufacturing", "http://kawasakimaryville.com/"],
+      [
+        "Kawasaki Motor Manufacturing",
+        "http://kawasakimaryville.com/"
+      ],
       [
         "Mercruiser",
-        "https://www.mercurymarine.com/en/us/engines/inboard-and-sterndrive/mercruiser/",
+        "https://www.mercurymarine.com/en/us/engines/inboard-and-sterndrive/mercruiser/"
+      ]
+    ]
+  },
+  {
+    "id": "military",
+    "sector": "Military",
+    "clients": [
+      [
+        "US Army",
+        "https://www.goarmy.com/"
       ],
-    ],
+      [
+        "US Navy",
+        "https://www.navy.com/"
+      ],
+      [
+        "Military Sealift Command",
+        "https://sealiftcommand.com/"
+      ],
+      [
+        "Defense Logistics Agency",
+        "https://www.dla.mil/"
+      ]
+    ]
   },
   {
-    id: "military",
-    sector: "Military",
-    clients: [
-      ["US Army", "https://www.goarmy.com/"],
-      ["US Navy", "https://www.navy.com/"],
-      ["Military Sealift Command", "https://sealiftcommand.com/"],
-      ["Defense Logistics Agency", "https://www.dla.mil/"],
-    ],
+    "id": "pharmaceutical",
+    "sector": "Pharmaceutical",
+    "clients": [
+      [
+        "Astra-Zeneca",
+        "https://www.astrazeneca.com/"
+      ]
+    ]
   },
   {
-    id: "pharmaceutical",
-    sector: "Pharmaceutical",
-    clients: [["Astra-Zeneca", "https://www.astrazeneca.com/"]],
+    "id": "retail",
+    "sector": "Retail",
+    "clients": [
+      [
+        "Costco Wholesale",
+        "https://www.costco.com/"
+      ],
+      [
+        "WalMart",
+        "https://www.walmart.com/"
+      ],
+      [
+        "Target Stores",
+        "https://www.target.com/"
+      ]
+    ]
   },
   {
-    id: "retail",
-    sector: "Retail",
-    clients: [
-      ["Costco Wholesale", "https://www.costco.com/"],
-      ["WalMart", "https://www.walmart.com/"],
-      ["Target Stores", "https://www.target.com/"],
-    ],
-  },
-  {
-    id: "3pl",
-    sector: "Third Party Logistics & Stevedoring",
-    clients: [
-      ["ClearFreight", "https://www.clearfreight.com/"],
-      ["Caterpillar Logistics", "https://www.caterpillar.com/"],
-      ["Toyota Quality Parts Express", "https://www.toyota.com/"],
-      ["Conterm Consolidation Services", "http://conterm-global.com/"],
+    "id": "3pl",
+    "sector": "Third Party Logistics & Stevedoring",
+    "clients": [
+      [
+        "Clearfreight",
+        "https://www.clearfreight.com/"
+      ],
+      [
+        "Caterpillar Logistics",
+        "https://www.caterpillar.com/en/careers/career-areas/logistics.html"
+      ],
+      [
+        "Toyota Quality Parts Express",
+        "https://www.quicktransportsolutions.com/truckingcompany/california/toyota-quality-parts-express-usdot-57375.php"
+      ],
+      [
+        "Conterm Consolidation Services",
+        "http://conterm-global.com/global.html"
+      ],
       [
         "UPS Supply Chain Solutions",
-        "https://www.ups.com/us/en/supplychain/Home.page",
+        "https://www.ups.com/us/en/supplychain/Home.page"
       ],
-      ["Metropolitan Stevedore Company", "https://www.metroports.com/"],
-      ["Ports America", "https://www.portsamerica.com/"],
-    ],
+      [
+        "Metropolitan Stevedore Company",
+        "https://www.metroports.com/"
+      ],
+      [
+        "Ports America",
+        "https://www.portsamerica.com/"
+      ]
+    ]
   },
   {
-    id: "transportation",
-    sector: "Transportation",
-    clients: [
-      ["Yellow Freight Corporation", "https://yrc.com/"],
-      ["Federal Express", "https://www.fedex.com/"],
-      ["UPS", "https://www.ups.com/"],
-      ["American President Lines", "http://www.apl.com/"],
-      ["Matson Navigation Company", "https://www.matson.com/"],
-      ["Maersk-Sealand", "https://www.maersk.com/"],
-      ["OOCL", "https://www.oocl.com/"],
-      ["Evergreen", "https://www.evergreen-marine.com/"],
-      ["Mitsui OSK Lines", "https://www.mol.co.jp/en/"],
-      ["Hawaii Tug & Barge", "https://htbyb.com/"],
-      ["K-Line America", "https://www.kline.com/"],
-      ["Lynden Transport", "http://www.lynden.com/"],
-      ["Yang Ming Lines", "https://www.yangming.com/"],
-      ["Hyundai Marine", "http://www.hmm21.com/"],
-      ["TOTE Maritime Alaska", "https://www.totemaritime.com/"],
-    ],
-  },
+    "id": "transportation",
+    "sector": "Transportation",
+    "clients": [
+      [
+        "Yellow Freight Corporation",
+        "https://yrc.com/"
+      ],
+      [
+        "Federal Express",
+        "https://www.fedex.com/global/choose-location.html"
+      ],
+      [
+        "UPS",
+        "https://www.ups.com/us/en/global.page"
+      ],
+      [
+        "American President Lines",
+        "http://www.apl.com/"
+      ],
+      [
+        "Matson Navigation Company",
+        "https://www.matson.com/"
+      ],
+      [
+        "Maersk-Sealand",
+        "https://www.maersk.com/"
+      ],
+      [
+        "OOCL",
+        "https://www.oocl.com/eng/Pages/default.aspx"
+      ],
+      [
+        "Evergreen",
+        "https://www.evergreen-marine.com/"
+      ],
+      [
+        "Mitsui OSK Lines",
+        "https://www.mol.co.jp/en/"
+      ],
+      [
+        "Hawaii Tug & Barge",
+        "https://htbyb.com/company-overview/"
+      ],
+      [
+        "K-Line America",
+        "https://www.kline.com/"
+      ],
+      [
+        "Lynden Transport",
+        "http://www.lynden.com/"
+      ],
+      [
+        "Yang Ming Lines",
+        "https://www.yangming.com/"
+      ],
+      [
+        "Hyundai Marine",
+        "http://www.hmm21.com/cms/company/engn/index.jsp"
+      ],
+      [
+        "TOTE Maritime Alaska",
+        "https://www.totemaritime.com/"
+      ]
+    ]
+  }
 ];
 
 export const INDUSTRIES = [

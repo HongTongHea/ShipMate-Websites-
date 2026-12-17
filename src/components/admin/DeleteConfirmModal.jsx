@@ -33,9 +33,11 @@ export default function DeleteConfirmModal({ deleteTarget, deleting, onClose, on
                         ? 'Delete Saved Backup?'
                         : deleteTarget.type === 'client'
                           ? 'Delete Sample Client?'
-                          : deleteTarget.type === 'industry'
-                            ? 'Delete Industry?'
-                            : 'Delete Staff User?'}
+                          : deleteTarget.type === 'training'
+                            ? 'Delete Training Course Syllabus?'
+                            : deleteTarget.type === 'industry'
+                              ? 'Delete Industry?'
+                              : 'Delete Staff User?'}
               </h3>
             </div>
             <button className="icon-btn" type="button" disabled={deleting} onClick={onClose} aria-label="Close modal">
@@ -56,7 +58,9 @@ export default function DeleteConfirmModal({ deleteTarget, deleting, onClose, on
                       ? 'saved database backup'
                       : deleteTarget.type === 'client'
                         ? 'client from the Sample Client List'
-                        : deleteTarget.type === 'industry'
+                        : deleteTarget.type === 'training'
+                          ? 'training course syllabus from Hazmat Training'
+                          : deleteTarget.type === 'industry'
                           ? (deleteTarget.item?.clientCount > 0
                             ? `industry and its ${deleteTarget.item.clientCount} assigned ${deleteTarget.item.clientCount === 1 ? 'client' : 'clients'}`
                             : 'industry from All Industries')
@@ -125,6 +129,21 @@ export default function DeleteConfirmModal({ deleteTarget, deleting, onClose, on
                     <span className="mono text-muted" style={{ fontSize: '0.76rem' }}>
                       {deleteTarget.item.sector_label}
                       {deleteTarget.item.website_url ? ` • ${deleteTarget.item.website_url}` : ''}
+                    </span>
+                  </div>
+                </>
+              ) : deleteTarget.type === 'training' ? (
+                <>
+                  <div className="adm-user-avatar" style={{ background: 'var(--green-700)', color: '#FFFFFF' }}>
+                    PDF
+                  </div>
+                  <div style={{ minWidth: 0 }}>
+                    <strong style={{ color: 'var(--text-heading)', display: 'block' }}>
+                      {deleteTarget.item.title}
+                    </strong>
+                    <span className="mono text-muted" style={{ fontSize: '0.76rem', wordBreak: 'break-all' }}>
+                      {deleteTarget.item.category === 'safety' ? 'Safety' : 'Dangerous Goods Transportation'} &bull;{' '}
+                      {deleteTarget.item.badge_label || 'COURSE SYLLABUS PDF'}
                     </span>
                   </div>
                 </>

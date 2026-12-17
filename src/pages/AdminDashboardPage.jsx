@@ -33,6 +33,9 @@ import LibraryFormsTab from '../components/admin/LibraryFormsTab';
 import LogoutConfirmModal from '../components/admin/LogoutConfirmModal';
 import RestoreConfirmModal from '../components/admin/RestoreConfirmModal';
 import SettingsTab from '../components/admin/SettingsTab';
+import TrainingCourseDetailModal from '../components/admin/TrainingCourseDetailModal';
+import TrainingCourseModal from '../components/admin/TrainingCourseModal';
+import TrainingCoursesTab from '../components/admin/TrainingCoursesTab';
 import UserModal from '../components/admin/UserModal';
 import UsersTab from '../components/admin/UsersTab';
 import {
@@ -53,6 +56,7 @@ import {
   EMPTY_CLIENT,
   EMPTY_FORM,
   EMPTY_POST,
+  EMPTY_TRAINING_COURSE,
   EMPTY_USER,
   buildFormsChartData,
   isWithinRange,
@@ -68,6 +72,11 @@ import {
   saveLocalClientsFallback,
   saveLocalIndustriesFallback,
 } from '../utils/clientsData';
+import {
+  loadLocalTrainingCoursesFallback,
+  normalizeTrainingCategory,
+  saveLocalTrainingCoursesFallback,
+} from '../data/trainingData';
 import '../styles/admin.css';
 
 const ADMIN_ACTIVE_TAB_KEY = 'shipmate_admin_active_tab';
@@ -144,6 +153,7 @@ export default function AdminDashboardPage() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   const [forms, setForms] = useState([]);
+  const [trainingCourses, setTrainingCourses] = useState([]);
   const [posts, setPosts] = useState([]);
   const [clients, setClients] = useState([]);
   const [clientIndustries, setClientIndustries] = useState(null);
@@ -223,6 +233,17 @@ export default function AdminDashboardPage() {
   const [industryModalOpen, setIndustryModalOpen] = useState(false);
   const [savingIndustry, setSavingIndustry] = useState(false);
 
+  // Training Courses Filter + Modal State
+  const [courseFilterCat, setCourseFilterCat] = useState('all');
+  const [courseSearch, setCourseSearch] = useState('');
+  const [selectedCourse, setSelectedCourse] = useState(null);
+  const [courseModalOpen, setCourseModalOpen] = useState(false);
+  const [editingCourseId, setEditingCourseId] = useState(null);
+  const [courseState, setCourseState] = useState(EMPTY_TRAINING_COURSE);
+  const [coursePdfMode, setCoursePdfMode] = useState('url');
+  const [coursePdfFile, setCoursePdfFile] = useState(null);
+  const [savingCourse, setSavingCourse] = useState(false);
+
   // Users Filter + Modal State
   const [userSearch, setUserSearch] = useState('');
   const [userRoleFilter, setUserRoleFilter] = useState('all');
@@ -238,6 +259,7 @@ export default function AdminDashboardPage() {
 
   const anyModalOpen =
     formModalOpen ||
+    courseModalOpen ||
     postModalOpen ||
     clientModalOpen ||
     industryModalOpen ||
@@ -245,6 +267,7 @@ export default function AdminDashboardPage() {
     logoutModalOpen ||
     Boolean(categoryModalScope) ||
     Boolean(selectedForm) ||
+    Boolean(selectedCourse) ||
     Boolean(selectedPost) ||
     Boolean(selectedInquiry) ||
     Boolean(deleteTarget) ||
@@ -254,6 +277,7 @@ export default function AdminDashboardPage() {
     const onKey = (e) => {
       if (e.key === 'Escape') {
         setFormModalOpen(false);
+        setCourseModalOpen(false);
         setPostModalOpen(false);
         setClientModalOpen(false);
         setIndustryModalOpen(false);
@@ -261,6 +285,7 @@ export default function AdminDashboardPage() {
         setLogoutModalOpen(false);
         setCategoryModalScope(null);
         setSelectedForm(null);
+        setSelectedCourse(null);
         setSelectedPost(null);
         setSelectedInquiry(null);
         setDeleteTarget(null);
@@ -359,8 +384,9 @@ export default function AdminDashboardPage() {
   const fetchAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [fRes, bRes, clHttp, cRes, uRes, iRes, eRes] = await Promise.all([
+      const [fRes, tcHttp, bRes, clHttp, cRes, uRes, iRes, eRes] = await Promise.all([
         fetch(apiUrl('/api/library/forms')).then((r) => r.json()).catch(() => ({ ok: false, forms: [] })),
+        fetch(apiUrl('/api/training/courses')).catch(() => null),
         fetch(apiUrl('/api/blog/posts')).then((r) => r.json()).catch(() => ({ ok: false, posts: [] })),
         fetch(apiUrl('/api/clients')).catch(() => null),
         fetch(apiUrl('/api/categories')).then((r) => r.json()).catch(() => ({ ok: false })),
@@ -373,6 +399,17 @@ export default function AdminDashboardPage() {
       const nextForms = fRes.ok && Array.isArray(fRes.forms)
         ? [...fRes.forms].sort((a, b) => Number(b.id) - Number(a.id))
         : null;
+      let nextTrainingCourses = null;
+      if (tcHttp && tcHttp.ok) {
+        const tcData = await tcHttp.json().catch(() => ({}));
+        if (tcData.ok && Array.isArray(tcData.courses)) {
+          nextTrainingCourses = [...tcData.courses].sort((a, b) => Number(b.id) - Number(a.id));
+        }
+      } else if (!tcHttp || tcHttp.status === 404) {
+        nextTrainingCourses = [...loadLocalTrainingCoursesFallback()].sort(
+          (a, b) => Number(b.id) - Number(a.id)
+        );
+      }
       const nextPosts = bRes.ok && Array.isArray(bRes.posts)
         ? [...bRes.posts].sort((a, b) => Number(b.id) - Number(a.id))
         : null;
@@ -394,6 +431,7 @@ export default function AdminDashboardPage() {
       const nextInquiries = iRes.ok && Array.isArray(iRes.inquiries) ? iRes.inquiries : null;
 
       if (nextForms) setForms(nextForms);
+      if (nextTrainingCourses) setTrainingCourses(nextTrainingCourses);
       if (nextPosts) setPosts(nextPosts);
       if (nextClients) setClients(nextClients);
       if (nextIndustries) setClientIndustries(nextIndustries);
@@ -1458,6 +1496,139 @@ export default function AdminDashboardPage() {
     }
   };
 
+  // ==================== TRAINING COURSES HANDLERS ====================
+  const openCreateCourseModal = () => {
+    setEditingCourseId(null);
+    const defaultCat = courseFilterCat !== 'all' ? courseFilterCat : 'dg-transport';
+    const maxOrder = trainingCourses.reduce((max, c) => Math.max(max, Number(c.sort_order || 0)), 0);
+    setCourseState({
+      ...EMPTY_TRAINING_COURSE,
+      category: defaultCat,
+      sort_order: maxOrder + 1,
+    });
+    setCoursePdfMode('file');
+    setCoursePdfFile(null);
+    setCourseModalOpen(true);
+  };
+
+  const openEditCourseModal = (course) => {
+    setEditingCourseId(course.id);
+    setCourseState({
+      title: course.title || '',
+      category: normalizeTrainingCategory(course.category),
+      badge_label: course.badge_label || 'COURSE SYLLABUS PDF',
+      pdf_url: course.pdf_url || course.pdf || '',
+      sort_order: Number(course.sort_order || 0),
+    });
+    setCoursePdfMode('file');
+    setCoursePdfFile(null);
+    setCourseModalOpen(true);
+  };
+
+  const handleSaveCourse = async (e) => {
+    e.preventDefault();
+    const cleanTitle = courseState.title.trim();
+    const cleanCategory = normalizeTrainingCategory(courseState.category);
+    const cleanBadge = (courseState.badge_label || 'COURSE SYLLABUS PDF').trim() || 'COURSE SYLLABUS PDF';
+    const cleanPdfUrl = courseState.pdf_url.trim();
+    if (!cleanTitle) {
+      showToast('Course title is required.', true);
+      return;
+    }
+    if (coursePdfMode === 'url' && !cleanPdfUrl) {
+      showToast('Please provide a Course Syllabus PDF URL or saved path.', true);
+      return;
+    }
+    if (coursePdfMode === 'file' && !coursePdfFile && !editingCourseId && !cleanPdfUrl) {
+      showToast('Please select a PDF file to upload.', true);
+      return;
+    }
+    if (coursePdfMode === 'file' && coursePdfFile) {
+      const isPdf =
+        coursePdfFile.type === 'application/pdf' ||
+        /\.pdf$/i.test(coursePdfFile.name || '');
+      if (!isPdf) {
+        showToast('Please upload a valid PDF (.pdf) file.', true);
+        return;
+      }
+      if (coursePdfFile.size > 1.5 * 1024 * 1024) {
+        showToast('PDF file must be 1.5 MB or smaller.', true);
+        return;
+      }
+    }
+
+    setSavingCourse(true);
+    try {
+      const fd = new FormData();
+      fd.append('title', cleanTitle);
+      fd.append('category', cleanCategory);
+      fd.append('badge_label', cleanBadge);
+      fd.append('sort_order', String(Number(courseState.sort_order) || 0));
+      if (coursePdfMode === 'file' && coursePdfFile) {
+        fd.append('pdfFile', coursePdfFile);
+      } else {
+        fd.append('pdf_url', cleanPdfUrl);
+      }
+
+      const res = await adminFetch(
+        editingCourseId ? `/api/training/courses/${editingCourseId}` : '/api/training/courses',
+        { method: editingCourseId ? 'PUT' : 'POST', body: fd }
+      );
+      if (res.status === 404) {
+        // Local storage fallback if API endpoint not deployed
+        const existing = loadLocalTrainingCoursesFallback();
+        if (editingCourseId) {
+          const updatedList = existing
+            .map((c) =>
+              c.id === editingCourseId
+                ? { ...c, title: cleanTitle, category: cleanCategory, badge_label: cleanBadge, pdf_url: cleanPdfUrl || c.pdf_url, sort_order: Number(courseState.sort_order) || c.sort_order }
+                : c
+            )
+            .sort((a, b) => Number(b.id) - Number(a.id));
+          saveLocalTrainingCoursesFallback(updatedList);
+          setTrainingCourses(updatedList);
+          showToast(`Updated "${cleanTitle}"`);
+        } else {
+          const nextId = existing.reduce((m, c) => Math.max(m, Number(c.id || 0)), 0) + 1;
+          const created = {
+            id: nextId,
+            title: cleanTitle,
+            category: cleanCategory,
+            badge_label: cleanBadge,
+            pdf_url: cleanPdfUrl,
+            sort_order: Number(courseState.sort_order) || existing.length + 1,
+          };
+          const updatedList = [created, ...existing].sort((a, b) => Number(b.id) - Number(a.id));
+          saveLocalTrainingCoursesFallback(updatedList);
+          if (courseSearch) setCourseSearch('');
+          if (courseFilterCat !== 'all' && courseFilterCat !== cleanCategory) setCourseFilterCat('all');
+          setTrainingCourses(updatedList);
+          showToast(`Added "${cleanTitle}"`);
+        }
+        setCourseModalOpen(false);
+        return;
+      }
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || 'Failed to save training course.');
+      if (!editingCourseId) {
+        if (courseSearch) setCourseSearch('');
+        if (courseFilterCat !== 'all' && courseFilterCat !== cleanCategory) setCourseFilterCat('all');
+        if (data.course) {
+          setTrainingCourses((prev) =>
+            [data.course, ...prev.filter((c) => c.id !== data.course.id)].sort((a, b) => Number(b.id) - Number(a.id))
+          );
+        }
+      }
+      showToast(editingCourseId ? `Updated "${data.course.title}"` : `Added "${data.course.title}"`);
+      setCourseModalOpen(false);
+      await fetchAll();
+    } catch (err) {
+      showToast(err.message || 'Failed to save training course.', true);
+    } finally {
+      setSavingCourse(false);
+    }
+  };
+
   // ==================== UNIFIED DELETE HANDLER ====================
   const confirmDelete = async () => {
     if (!deleteTarget) return;
@@ -1475,18 +1646,30 @@ export default function AdminDashboardPage() {
       const endpoint =
         type === 'form'
           ? `/api/library/forms/${item.id}`
-          : type === 'post'
-            ? `/api/blog/posts/${item.id}`
-            : type === 'client'
-              ? `/api/clients/${item.id}`
-              : type === 'industry'
-                ? `/api/client-industries/${item.id}`
-                : type === 'inquiry'
-                  ? `/api/inquiries/hazdox/${item.id}`
-                  : type === 'backup'
-                    ? `/api/database/backups/${item.id}`
-                    : `/api/users/${item.id}`;
+          : type === 'training'
+            ? `/api/training/courses/${item.id}`
+            : type === 'post'
+              ? `/api/blog/posts/${item.id}`
+              : type === 'client'
+                ? `/api/clients/${item.id}`
+                : type === 'industry'
+                  ? `/api/client-industries/${item.id}`
+                  : type === 'inquiry'
+                    ? `/api/inquiries/hazdox/${item.id}`
+                    : type === 'backup'
+                      ? `/api/database/backups/${item.id}`
+                      : `/api/users/${item.id}`;
       const res = await adminFetch(endpoint, { method: 'DELETE' });
+      if (type === 'training' && res.status === 404) {
+        const remaining = loadLocalTrainingCoursesFallback()
+          .filter((c) => c.id !== item.id)
+          .sort((a, b) => Number(b.id) - Number(a.id));
+        saveLocalTrainingCoursesFallback(remaining);
+        setTrainingCourses(remaining);
+        showToast(`Deleted training course "${item.title}"`);
+        setDeleteTarget(null);
+        return;
+      }
       if (type === 'client' && res.status === 404) {
         const remaining = loadLocalClientsFallback().filter((c) => c.id !== item.id);
         saveLocalClientsFallback(remaining);
@@ -1513,7 +1696,9 @@ export default function AdminDashboardPage() {
       showToast(
         type === 'form'
           ? `Deleted "${item.title}"`
-          : type === 'post'
+          : type === 'training'
+            ? `Deleted training course "${item.title}"`
+            : type === 'post'
             ? `Deleted blog post "${item.title}"`
             : type === 'client'
               ? `Deleted client "${item.name}"`
@@ -1621,6 +1806,19 @@ export default function AdminDashboardPage() {
       return catOk && qOk;
     });
   }, [forms, formFilterCat, formSearch]);
+
+  const filteredTrainingCourses = useMemo(() => {
+    const q = courseSearch.trim().toLowerCase();
+    return trainingCourses.filter((c) => {
+      const catOk = courseFilterCat === 'all' || c.category === courseFilterCat;
+      const qOk =
+        !q ||
+        (c.title || '').toLowerCase().includes(q) ||
+        (c.badge_label || '').toLowerCase().includes(q) ||
+        (c.pdf_url || c.pdf || '').toLowerCase().includes(q);
+      return catOk && qOk;
+    });
+  }, [trainingCourses, courseFilterCat, courseSearch]);
 
   const filteredPosts = useMemo(() => {
     const q = postSearch.trim().toLowerCase();
@@ -1776,6 +1974,7 @@ export default function AdminDashboardPage() {
         mobileNavOpen={mobileNavOpen}
         setMobileNavOpen={setMobileNavOpen}
         formsCount={forms.length}
+        trainingCoursesCount={trainingCourses.length}
         postsCount={posts.length}
         clientsCount={clients.length}
         inquiriesCount={inquiries.length}
@@ -1841,6 +2040,26 @@ export default function AdminDashboardPage() {
               onOpenEditForm={openEditFormModal}
               onDeleteForm={(item) => setDeleteTarget({ type: 'form', item })}
               onBackupDatabase={handleBackupDatabase}
+              onRefresh={fetchAll}
+            />
+          )}
+
+          {activeTab === 'training' && (
+            <TrainingCoursesTab
+              canCreate={canCreate}
+              canEdit={canEdit}
+              canDelete={canDelete}
+              courses={trainingCourses}
+              filteredCourses={filteredTrainingCourses}
+              courseFilterCat={courseFilterCat}
+              setCourseFilterCat={setCourseFilterCat}
+              courseSearch={courseSearch}
+              setCourseSearch={setCourseSearch}
+              loading={loading}
+              onOpenCreateCourse={openCreateCourseModal}
+              onViewCourse={setSelectedCourse}
+              onOpenEditCourse={openEditCourseModal}
+              onDeleteCourse={(item) => setDeleteTarget({ type: 'training', item })}
               onRefresh={fetchAll}
             />
           )}
@@ -2013,6 +2232,30 @@ export default function AdminDashboardPage() {
         savingPost={savingPost}
         onClose={() => setPostModalOpen(false)}
         onSubmit={handleSavePost}
+      />
+
+      <TrainingCourseModal
+        open={courseModalOpen}
+        editingCourseId={editingCourseId}
+        courseState={courseState}
+        setCourseState={setCourseState}
+        pdfMode={coursePdfMode}
+        setPdfMode={setCoursePdfMode}
+        pdfFile={coursePdfFile}
+        setPdfFile={setCoursePdfFile}
+        savingCourse={savingCourse}
+        onClose={() => setCourseModalOpen(false)}
+        onSubmit={handleSaveCourse}
+      />
+
+      <TrainingCourseDetailModal
+        selectedCourse={selectedCourse}
+        canEdit={canEdit}
+        onClose={() => setSelectedCourse(null)}
+        onEdit={(course) => {
+          setSelectedCourse(null);
+          openEditCourseModal(course);
+        }}
       />
 
       <ClientModal

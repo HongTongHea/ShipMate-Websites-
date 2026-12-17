@@ -8,6 +8,7 @@ export default function AdminSidebar({
   mobileNavOpen,
   setMobileNavOpen,
   formsCount,
+  trainingCoursesCount = 0,
   postsCount,
   clientsCount = 0,
   inquiriesCount,
@@ -24,13 +25,7 @@ export default function AdminSidebar({
   return (
     <aside className={`adm-sidebar${mobileNavOpen ? ' mobile-open' : ''}`}>
       <div className="adm-brand">
-        <div className="adm-brand-mark">
-          <img src={IMAGES.logo} alt="ShipMate" />
-        </div>
-        <div className="adm-brand-text">
-          <strong>ShipMate</strong>
-          <span>Admin Portal</span>
-        </div>
+        <img className="adm-brand-logo" src={IMAGES.logo} alt="ShipMate" />
       </div>
 
       <div className="adm-menu-label">Menu</div>
@@ -52,6 +47,16 @@ export default function AdminSidebar({
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><polyline points="14 2 14 8 20 8" /><line x1="16" y1="13" x2="8" y2="13" /><line x1="16" y1="17" x2="8" y2="17" /></svg>
           <span>Library Forms</span>
           <span className="adm-nav-badge">{formsCount}</span>
+        </button>
+
+        <button
+          type="button"
+          className={`adm-nav-btn${activeTab === 'training' ? ' active' : ''}`}
+          onClick={() => selectTab('training')}
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M22 10v6M2 10l10-5 10 5-10 5z" /><path d="M6 12v5c3 3 9 3 12 0v-5" /></svg>
+          <span>Training Courses</span>
+          <span className="adm-nav-badge">{trainingCoursesCount}</span>
         </button>
 
         <button
@@ -118,6 +123,11 @@ export default function AdminSidebar({
         <Link className="adm-nav-btn" to="/about#clients" target="_blank" rel="noopener noreferrer">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" /><polyline points="15 3 21 3 21 9" /><line x1="10" y1="14" x2="21" y2="3" /></svg>
           <span>Public Clients</span>
+        </Link>
+
+        <Link className="adm-nav-btn" to="/training" target="_blank" rel="noopener noreferrer">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" /><polyline points="15 3 21 3 21 9" /><line x1="10" y1="14" x2="21" y2="3" /></svg>
+          <span>Public Training</span>
         </Link>
       </nav>
 

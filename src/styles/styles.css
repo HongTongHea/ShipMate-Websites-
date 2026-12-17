@@ -701,7 +701,7 @@ html[data-theme="dark"] .btn-navy:hover {
   align-items: center;
   justify-content: space-between;
   gap: 20px;
-  height: 76px;
+  height: 90px;
 }
 
 .brand-logo {
@@ -714,7 +714,7 @@ html[data-theme="dark"] .btn-navy:hover {
 }
 
 .brand-logo img {
-  height: 46px;
+  height: 70px;
   width: auto;
   object-fit: contain;
 }
@@ -727,7 +727,7 @@ html[data-theme="dark"] .brand-logo {
 }
 
 html[data-theme="dark"] .brand-logo img {
-  height: 46px;
+  height: 70px;
 }
 
 .primary-nav {
@@ -2483,7 +2483,10 @@ html[data-theme="dark"] .cta-band {
 }
 
 .footer-brand-box img {
-  height: 48px;
+  height: 70px;
+  width: auto;
+  max-width: 100%;
+  object-fit: contain;
 }
 
 .footer-col h4 {
@@ -3644,6 +3647,14 @@ html[data-theme="dark"] .rich-content [style*="rgb(0, 0, 0)"] {
   html[data-theme="dark"] .brand-logo img {
     height: 34px;
     max-width: 124px;
+  }
+
+  .site-footer {
+    padding-top: 25px;
+  }
+
+  .footer-brand-box img {
+    height: 48px;
   }
 
   .hero {

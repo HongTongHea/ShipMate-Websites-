@@ -4,6 +4,7 @@
    ========================================================================== */
 
 .adm-shell {
+  --adm-topbar-height: 64px;
   min-height: 100vh;
   display: flex;
   background: #F6F7F9;
@@ -25,7 +26,7 @@ html[data-theme="dark"] .adm-shell {
   color: #CBD5E1;
   display: flex;
   flex-direction: column;
-  padding: 20px 14px 16px;
+  padding: 0 14px 16px;
   position: sticky;
   top: 0;
   height: 100vh;
@@ -37,8 +38,24 @@ html[data-theme="dark"] .adm-shell {
 .adm-brand {
   display: flex;
   align-items: center;
-  gap: 11px;
-  padding: 4px 8px 20px;
+  justify-content: center;
+  height: var(--adm-topbar-height);
+  margin: 0 -15px 10px -14px;
+  padding: 2px 8px;
+  background: #FFFFFF;
+  border-bottom: 1px solid #E6E9EF;
+  flex-shrink: 0;
+}
+
+html[data-theme="dark"] .adm-brand {
+  border-bottom-color: #1E304A;
+}
+
+.adm-brand-logo {
+  width: 80%;
+  height: 80%;
+  object-fit: contain;
+  display: block;
 }
 
 .adm-brand-mark {
@@ -232,9 +249,9 @@ html[data-theme="dark"] .adm-shell {
   align-items: center;
   justify-content: space-between;
   gap: 14px;
-  padding: 13px 34px;
-  background: rgba(255, 255, 255, 0.92);
-  backdrop-filter: blur(10px);
+  height: var(--adm-topbar-height);
+  padding: 0 34px;
+  background: #FFFFFF;
   border-bottom: 1px solid #E6E9EF;
 }
 
@@ -1006,6 +1023,10 @@ html[data-theme="dark"] .adm-toast-card.error .adm-toast-bar::after {
 }
 
 @media (max-width: 860px) {
+  .adm-shell {
+    --adm-topbar-height: 56px;
+  }
+
   .adm-mobile-backdrop {
     display: block;
     position: fixed;
@@ -1033,7 +1054,7 @@ html[data-theme="dark"] .adm-toast-card.error .adm-toast-bar::after {
   }
 
   .adm-header {
-    padding: 10px 16px;
+    padding: 0 16px;
     gap: 10px;
   }
 
@@ -1063,7 +1084,7 @@ html[data-theme="dark"] .adm-toast-card.error .adm-toast-bar::after {
 
 @media (max-width: 600px) {
   .adm-header {
-    padding: 10px 12px;
+    padding: 0 12px;
     gap: 8px;
   }
 

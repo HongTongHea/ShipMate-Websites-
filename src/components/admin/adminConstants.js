@@ -73,6 +73,14 @@ export const EMPTY_CLIENT = {
   sort_order: 0,
 };
 
+export const EMPTY_TRAINING_COURSE = {
+  title: "",
+  category: "dg-transport",
+  badge_label: "COURSE SYLLABUS PDF",
+  pdf_url: "",
+  sort_order: 0,
+};
+
 export function defaultPermissionsForRole(role) {
   if (role === "Admin") return { create: true, edit: true, delete: true };
   if (role === "Editor") return { create: true, edit: true, delete: false };
@@ -105,6 +113,7 @@ export const EMPTY_USER = {
 export const ACTIVE_TAB_LABELS = {
   dashboard: "Dashboard",
   library: "Library Forms",
+  training: "Training Courses",
   blog: "Blog Posts",
   clients: "Client List",
   inquiries: "Email Inquiries",

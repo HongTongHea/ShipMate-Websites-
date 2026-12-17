@@ -157,6 +157,7 @@ CREATE TABLE IF NOT EXISTS sample_clients (
 );
 CREATE INDEX IF NOT EXISTS idx_sample_clients_sector ON sample_clients (sector_id);
 CREATE INDEX IF NOT EXISTS idx_sample_clients_sort ON sample_clients (sort_order);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_sample_clients_unique ON sample_clients (sector_id, name);
 
 -- 11. Client Industries Table (All Industries filter & management)
 CREATE TABLE IF NOT EXISTS client_industries (
@@ -168,3 +169,18 @@ CREATE TABLE IF NOT EXISTS client_industries (
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_client_industries_sort ON client_industries (sort_order);
+
+-- 12. Hazmat Training Courses & Syllabus PDFs (Dangerous Goods Transportation & Safety)
+CREATE TABLE IF NOT EXISTS training_courses (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  title TEXT NOT NULL,
+  category TEXT NOT NULL DEFAULT 'dg-transport' CHECK (category IN ('dg-transport', 'safety')),
+  badge_label TEXT NOT NULL DEFAULT 'COURSE SYLLABUS PDF',
+  pdf_url TEXT NOT NULL,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_training_courses_category ON training_courses (category);
+CREATE INDEX IF NOT EXISTS idx_training_courses_sort ON training_courses (sort_order);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_training_courses_unique ON training_courses (title, category);

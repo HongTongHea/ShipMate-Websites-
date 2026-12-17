@@ -1,7 +1,7 @@
 import { SAMPLE_CLIENTS } from '../data/shipmateData';
 
-const LOCAL_CLIENTS_STORAGE_KEY = 'shipmate_sample_clients_v1';
-const LOCAL_INDUSTRIES_STORAGE_KEY = 'shipmate_client_industries_v1';
+const LOCAL_CLIENTS_STORAGE_KEY = 'shipmate_sample_clients_v2';
+const LOCAL_INDUSTRIES_STORAGE_KEY = 'shipmate_client_industries_v2';
 
 export const DEFAULT_CLIENT_SECTORS = SAMPLE_CLIENTS.map((group, idx) => ({
   id: group.id,

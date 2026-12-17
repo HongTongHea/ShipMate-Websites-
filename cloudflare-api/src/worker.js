@@ -2,6 +2,7 @@ import { connect } from 'cloudflare:sockets';
 import { scryptSync } from 'node:crypto';
 import { REAL_BLOG_POSTS } from '../../src/data/blogData.js';
 import { SAMPLE_CLIENTS } from '../../src/data/shipmateData.js';
+import { DEFAULT_TRAINING_COURSES, normalizeTrainingCategory } from '../../src/data/trainingData.js';
 
 const DEFAULT_CLIENT_SECTORS = Object.fromEntries(
   SAMPLE_CLIENTS.map((g, idx) => [g.id, { id: g.id, sector: g.sector, order: idx + 1 }])
@@ -925,6 +926,7 @@ async function ensureSeeded(env) {
     .run();
   await db.prepare('CREATE INDEX IF NOT EXISTS idx_sample_clients_sector ON sample_clients (sector_id)').run();
   await db.prepare('CREATE INDEX IF NOT EXISTS idx_sample_clients_sort ON sample_clients (sort_order)').run();
+  await db.prepare('CREATE UNIQUE INDEX IF NOT EXISTS idx_sample_clients_unique ON sample_clients (sector_id, name)').run();
 
   const clientCountRow = await db.prepare('SELECT COUNT(*) AS cnt FROM sample_clients').first();
   if ((!clientCountRow || Number(clientCountRow.cnt) === 0) && Array.isArray(SAMPLE_CLIENTS) && SAMPLE_CLIENTS.length > 0) {
@@ -942,12 +944,50 @@ async function ensureSeeded(env) {
         slice.map((row) =>
           db
             .prepare(
-              'INSERT INTO sample_clients (name, sector_id, sector_label, website_url, sort_order) VALUES (?, ?, ?, ?, ?)'
+              'INSERT OR IGNORE INTO sample_clients (name, sector_id, sector_label, website_url, sort_order) VALUES (?, ?, ?, ?, ?)'
             )
             .bind(...row)
         )
       );
     }
+  }
+
+  // Ensure training_courses table exists & seed default 16 ShipMate course syllabi if empty
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS training_courses (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        title TEXT NOT NULL,
+        category TEXT NOT NULL DEFAULT 'dg-transport',
+        badge_label TEXT NOT NULL DEFAULT 'COURSE SYLLABUS PDF',
+        pdf_url TEXT NOT NULL,
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+      )`
+    )
+    .run();
+  await db.prepare('CREATE INDEX IF NOT EXISTS idx_training_courses_category ON training_courses (category)').run();
+  await db.prepare('CREATE INDEX IF NOT EXISTS idx_training_courses_sort ON training_courses (sort_order)').run();
+  await db.prepare('CREATE UNIQUE INDEX IF NOT EXISTS idx_training_courses_unique ON training_courses (title, category)').run();
+
+  const trainingCountRow = await db.prepare('SELECT COUNT(*) AS cnt FROM training_courses').first();
+  if ((!trainingCountRow || Number(trainingCountRow.cnt) === 0) && Array.isArray(DEFAULT_TRAINING_COURSES) && DEFAULT_TRAINING_COURSES.length > 0) {
+    await db.batch(
+      DEFAULT_TRAINING_COURSES.map((course, idx) =>
+        db
+          .prepare(
+            'INSERT OR IGNORE INTO training_courses (title, category, badge_label, pdf_url, sort_order) VALUES (?, ?, ?, ?, ?)'
+          )
+          .bind(
+            course.title,
+            normalizeTrainingCategory(course.category),
+            course.badge_label || 'COURSE SYLLABUS PDF',
+            course.pdf_url,
+            Number(course.sort_order || idx + 1)
+          )
+      )
+    );
   }
 
   seededIsolate = true;
@@ -1315,6 +1355,10 @@ export default {
       const uploadMatch = pathname.match(/^\/uploads\/(images|pdfs|videos)\/([^/]+)$/);
       if (method === 'GET' && uploadMatch) {
         const storageKey = `${uploadMatch[1]}/${decodeURIComponent(uploadMatch[2])}`;
+        const extraDisposition =
+          uploadMatch[1] === 'pdfs'
+            ? { 'Content-Disposition': `inline; filename="${decodeURIComponent(uploadMatch[2]).replace(/"/g, '')}"` }
+            : {};
         if (env.UPLOADS) {
           const obj = await env.UPLOADS.get(storageKey);
           if (obj) {
@@ -1322,6 +1366,7 @@ export default {
               headers: {
                 'Content-Type': obj.httpMetadata?.contentType || 'application/octet-stream',
                 'Cache-Control': 'public, max-age=31536000, immutable',
+                ...extraDisposition,
                 ...corsHeaders,
               },
             });
@@ -1339,6 +1384,7 @@ export default {
           headers: {
             'Content-Type': row.content_type || 'application/octet-stream',
             'Cache-Control': 'public, max-age=31536000, immutable',
+            ...extraDisposition,
             ...corsHeaders,
           },
         });
@@ -1349,7 +1395,7 @@ export default {
 
       // -------------------- HEALTH --------------------
       if (method === 'GET' && (pathname === '/api/health' || pathname === '/')) {
-        const [f, u, p, i, ni, au, cl, emailSettings] = await Promise.all([
+        const [f, u, p, i, ni, au, cl, tc, emailSettings] = await Promise.all([
           db.prepare('SELECT COUNT(*) AS c FROM library_forms').first(),
           db.prepare('SELECT COUNT(*) AS c FROM admin_users').first(),
           db.prepare('SELECT COUNT(*) AS c FROM blog_posts').first(),
@@ -1357,6 +1403,7 @@ export default {
           db.prepare("SELECT COUNT(*) AS c FROM hazdox_inquiries WHERE status = 'New'").first(),
           db.prepare("SELECT COUNT(*) AS c FROM admin_users WHERE status = 'Active'").first(),
           db.prepare('SELECT COUNT(*) AS c FROM sample_clients').first(),
+          db.prepare('SELECT COUNT(*) AS c FROM training_courses').first(),
           getEmailSettings(env),
         ]);
         return jsonResponse(
@@ -1365,11 +1412,12 @@ export default {
             runtime: 'cloudflare-workers-d1',
             database: 'shipmate_db (Cloudflare D1)',
             host: 'Cloudflare Edge',
-            tables: ['admin_users', 'library_forms', 'blog_posts', 'sample_clients', 'hazdox_inquiries', 'email_settings'],
+            tables: ['admin_users', 'library_forms', 'blog_posts', 'sample_clients', 'training_courses', 'hazdox_inquiries', 'email_settings'],
             formsCount: Number(f?.c || 0),
             usersCount: Number(u?.c || 0),
             postsCount: Number(p?.c || 0),
             clientsCount: Number(cl?.c || 0),
+            trainingCoursesCount: Number(tc?.c || 0),
             inquiriesCount: Number(i?.c || 0),
             newInquiriesCount: Number(ni?.c || 0),
             activeUsersCount: Number(au?.c || 0),
@@ -1556,6 +1604,18 @@ export default {
             sortOrder = Number(maxRow?.m || 0) + 1;
           }
 
+          const duplicateClient = await db
+            .prepare('SELECT id FROM sample_clients WHERE sector_id = ? AND LOWER(name) = LOWER(?) LIMIT 1')
+            .bind(sectorId, name)
+            .first();
+          if (duplicateClient) {
+            return jsonResponse(
+              { ok: false, error: `Client "${name}" already exists in ${sectorLabel}.` },
+              409,
+              corsHeaders
+            );
+          }
+
           const now = new Date().toISOString();
           const res = await db
             .prepare(
@@ -1637,6 +1697,164 @@ export default {
           }
           const res = await db.prepare('DELETE FROM sample_clients WHERE id = ?').bind(id).run();
           if (!res.meta.changes) return jsonResponse({ ok: false, error: 'Client not found.' }, 404, corsHeaders);
+          return jsonResponse({ ok: true, deletedId: id }, 200, corsHeaders);
+        }
+      }
+
+      // -------------------- TRAINING COURSES CRUD --------------------
+      const mapTrainingCourse = (row) => ({
+        id: Number(row.id),
+        title: row.title,
+        category: normalizeTrainingCategory(row.category),
+        badge_label: row.badge_label || 'COURSE SYLLABUS PDF',
+        pdf_url: row.pdf_url,
+        pdf: row.pdf_url,
+        sort_order: Number(row.sort_order || 0),
+        created_at: row.created_at,
+        updated_at: row.updated_at,
+      });
+
+      if (pathname === '/api/training/courses') {
+        if (method === 'GET') {
+          const category = url.searchParams.get('category');
+          const search = url.searchParams.get('search');
+          const clauses = [];
+          const params = [];
+          if (category && category !== 'all') {
+            clauses.push('category = ?');
+            params.push(normalizeTrainingCategory(category));
+          }
+          if (search && search.trim()) {
+            clauses.push('(title LIKE ? OR badge_label LIKE ? OR pdf_url LIKE ?)');
+            const like = `%${search.trim()}%`;
+            params.push(like, like, like);
+          }
+          const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
+          const { results } = await db
+            .prepare(`SELECT * FROM training_courses ${where} ORDER BY id DESC`)
+            .bind(...params)
+            .all();
+          return jsonResponse({ ok: true, courses: results.map(mapTrainingCourse) }, 200, corsHeaders);
+        }
+
+        if (method === 'POST') {
+          const auth = await requireAdminAuth(request, env, corsHeaders);
+          if (auth.error) return auth.error;
+          if (!hasUserPermission(auth.user, 'create')) {
+            return jsonResponse({ ok: false, error: 'You do not have permission to create training courses.' }, 403, corsHeaders);
+          }
+
+          const ct = request.headers.get('content-type') || '';
+          let title = '';
+          let category = 'dg-transport';
+          let badgeLabel = 'COURSE SYLLABUS PDF';
+          let pdfUrl = '';
+          let sortOrder = 0;
+
+          if (ct.includes('multipart/form-data')) {
+            const fd = await request.formData();
+            title = String(fd.get('title') || '').trim();
+            category = normalizeTrainingCategory(fd.get('category'));
+            badgeLabel = String(fd.get('badge_label') || 'COURSE SYLLABUS PDF').trim() || 'COURSE SYLLABUS PDF';
+            sortOrder = Number.isFinite(Number(fd.get('sort_order'))) ? Number(fd.get('sort_order')) : 0;
+            const pdfFile = fd.get('pdfFile');
+            pdfUrl =
+              pdfFile && typeof pdfFile === 'object' && pdfFile.size > 0
+                ? (await storeUploadedFile(env, request, pdfFile, 'pdfs', '.pdf')).url
+                : String(fd.get('pdf_url') || '').trim();
+          } else {
+            const body = await readJsonBody(request);
+            title = String(body.title || '').trim();
+            category = normalizeTrainingCategory(body.category);
+            badgeLabel = String(body.badge_label || 'COURSE SYLLABUS PDF').trim() || 'COURSE SYLLABUS PDF';
+            sortOrder = Number.isFinite(Number(body.sort_order)) ? Number(body.sort_order) : 0;
+            pdfUrl = String(body.pdf_url || body.pdf || '').trim();
+          }
+
+          if (!title) {
+            return jsonResponse({ ok: false, error: 'Course title is required.' }, 400, corsHeaders);
+          }
+          if (!pdfUrl) {
+            return jsonResponse({ ok: false, error: 'Course Syllabus PDF (URL or uploaded file) is required.' }, 400, corsHeaders);
+          }
+          if (!sortOrder || sortOrder <= 0) {
+            const maxRow = await db.prepare('SELECT COALESCE(MAX(sort_order), 0) AS m FROM training_courses').first();
+            sortOrder = Number(maxRow?.m || 0) + 1;
+          }
+
+          const nowIso = new Date().toISOString();
+          const res = await db
+            .prepare(
+              'INSERT INTO training_courses (title, category, badge_label, pdf_url, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+            )
+            .bind(title, category, badgeLabel, pdfUrl, sortOrder, nowIso, nowIso)
+            .run();
+          const created = await db.prepare('SELECT * FROM training_courses WHERE id = ?').bind(res.meta.last_row_id).first();
+          return jsonResponse({ ok: true, course: mapTrainingCourse(created) }, 201, corsHeaders);
+        }
+      }
+
+      const trainingCourseMatch = pathname.match(/^\/api\/training\/courses\/(\d+)$/);
+      if (trainingCourseMatch) {
+        const auth = await requireAdminAuth(request, env, corsHeaders);
+        if (auth.error) return auth.error;
+        const id = Number(trainingCourseMatch[1]);
+
+        if (method === 'PUT') {
+          if (!hasUserPermission(auth.user, 'edit')) {
+            return jsonResponse({ ok: false, error: 'You do not have permission to edit training courses.' }, 403, corsHeaders);
+          }
+          const existing = await db.prepare('SELECT * FROM training_courses WHERE id = ?').bind(id).first();
+          if (!existing) return jsonResponse({ ok: false, error: 'Training course not found.' }, 404, corsHeaders);
+
+          const ct = request.headers.get('content-type') || '';
+          let title = existing.title;
+          let category = normalizeTrainingCategory(existing.category);
+          let badgeLabel = existing.badge_label || 'COURSE SYLLABUS PDF';
+          let pdfUrl = existing.pdf_url;
+          let sortOrder = Number(existing.sort_order || 0);
+
+          if (ct.includes('multipart/form-data')) {
+            const fd = await request.formData();
+            title = String(fd.get('title') ?? existing.title).trim();
+            category = normalizeTrainingCategory(fd.get('category') ?? existing.category);
+            badgeLabel = String(fd.get('badge_label') ?? existing.badge_label ?? 'COURSE SYLLABUS PDF').trim() || 'COURSE SYLLABUS PDF';
+            sortOrder = fd.get('sort_order') !== null && fd.get('sort_order') !== '' ? Number(fd.get('sort_order')) || 0 : sortOrder;
+            const pdfFile = fd.get('pdfFile');
+            if (pdfFile && typeof pdfFile === 'object' && pdfFile.size > 0) {
+              pdfUrl = (await storeUploadedFile(env, request, pdfFile, 'pdfs', '.pdf')).url;
+            } else if (fd.get('pdf_url') !== null) {
+              pdfUrl = String(fd.get('pdf_url') || '').trim() || existing.pdf_url;
+            }
+          } else {
+            const body = await readJsonBody(request);
+            title = String(body.title ?? existing.title).trim();
+            category = normalizeTrainingCategory(body.category ?? existing.category);
+            badgeLabel = String(body.badge_label ?? existing.badge_label ?? 'COURSE SYLLABUS PDF').trim() || 'COURSE SYLLABUS PDF';
+            sortOrder = body.sort_order !== undefined && body.sort_order !== '' ? Number(body.sort_order) || 0 : sortOrder;
+            pdfUrl = String(body.pdf_url ?? body.pdf ?? existing.pdf_url).trim();
+          }
+
+          if (!title) return jsonResponse({ ok: false, error: 'Course title is required.' }, 400, corsHeaders);
+          if (!pdfUrl) return jsonResponse({ ok: false, error: 'Course Syllabus PDF is required.' }, 400, corsHeaders);
+
+          const nowIso = new Date().toISOString();
+          await db
+            .prepare(
+              'UPDATE training_courses SET title = ?, category = ?, badge_label = ?, pdf_url = ?, sort_order = ?, updated_at = ? WHERE id = ?'
+            )
+            .bind(title, category, badgeLabel, pdfUrl, sortOrder, nowIso, id)
+            .run();
+          const updated = await db.prepare('SELECT * FROM training_courses WHERE id = ?').bind(id).first();
+          return jsonResponse({ ok: true, course: mapTrainingCourse(updated) }, 200, corsHeaders);
+        }
+
+        if (method === 'DELETE') {
+          if (!hasUserPermission(auth.user, 'delete')) {
+            return jsonResponse({ ok: false, error: 'You do not have permission to delete training courses.' }, 403, corsHeaders);
+          }
+          const res = await db.prepare('DELETE FROM training_courses WHERE id = ?').bind(id).run();
+          if (!res.meta.changes) return jsonResponse({ ok: false, error: 'Training course not found.' }, 404, corsHeaders);
           return jsonResponse({ ok: true, deletedId: id }, 200, corsHeaders);
         }
       }
@@ -2946,7 +3164,7 @@ export default {
           return jsonResponse({ ok: false, error: 'Only Admin users can manage database backups and restores.' }, 403, corsHeaders);
         }
 
-        const BACKUP_TABLES = ['admin_users', 'categories', 'library_forms', 'blog_posts', 'client_industries', 'sample_clients', 'email_settings', 'hazdox_inquiries'];
+        const BACKUP_TABLES = ['admin_users', 'categories', 'library_forms', 'blog_posts', 'client_industries', 'sample_clients', 'training_courses', 'email_settings', 'hazdox_inquiries'];
         const ALLOWED_BACKUP_TABLE_SET = new Set(BACKUP_TABLES);
 
         const escapeSqliteLiteral = (value) => {

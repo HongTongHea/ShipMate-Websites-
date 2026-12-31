@@ -3,7 +3,10 @@ import { Link } from 'react-router-dom';
 import { IMAGES, PORTALS } from '../data/shipmateData';
 import {
   DEFAULT_TRAINING_COURSES,
+  DEFAULT_TRAINING_SECTIONS,
   loadLocalTrainingCoursesFallback,
+  loadLocalTrainingSectionsFallback,
+  prettifyTrainingSectionSlug,
   resolveTrainingPdfUrl,
 } from '../data/trainingData';
 import { ArrowIcon, CheckIcon, ExternalIcon } from '../components/Icons';
@@ -36,6 +39,7 @@ const CCAR_HAZMATU_URL = 'http://hazmatu.org/';
 export default function TrainingPage() {
   useDocumentTitle('Hazmat & Dangerous Goods Training');
   const [courses, setCourses] = useState(() => DEFAULT_TRAINING_COURSES);
+  const [sections, setSections] = useState(() => DEFAULT_TRAINING_SECTIONS);
 
   useEffect(() => {
     let mounted = true;
@@ -49,26 +53,68 @@ export default function TrainingPage() {
           const local = loadLocalTrainingCoursesFallback();
           if (local.length > 0) setCourses([...local].sort((a, b) => Number(b.id) - Number(a.id)));
         }
+        if (data?.ok && Array.isArray(data.sections)) {
+          setSections(
+            [...data.sections].sort(
+              (a, b) => Number(a.sort_order ?? 0) - Number(b.sort_order ?? 0) || Number(a.id ?? 0) - Number(b.id ?? 0)
+            )
+          );
+        } else {
+          const localSections = loadLocalTrainingSectionsFallback();
+          setSections(
+            [...localSections].sort(
+              (a, b) => Number(a.sort_order ?? 0) - Number(b.sort_order ?? 0) || Number(a.id ?? 0) - Number(b.id ?? 0)
+            )
+          );
+        }
       })
       .catch(() => {
         if (!mounted) return;
         const local = loadLocalTrainingCoursesFallback();
         if (local.length > 0) setCourses([...local].sort((a, b) => Number(b.id) - Number(a.id)));
+        const localSections = loadLocalTrainingSectionsFallback();
+        setSections(
+          [...localSections].sort(
+            (a, b) => Number(a.sort_order ?? 0) - Number(b.sort_order ?? 0) || Number(a.id ?? 0) - Number(b.id ?? 0)
+          )
+        );
       });
     return () => {
       mounted = false;
     };
   }, []);
 
-  const dgTransportCourses = useMemo(
-    () => courses.filter((c) => c.category !== 'safety'),
-    [courses]
-  );
-
-  const safetyCourses = useMemo(
-    () => courses.filter((c) => c.category === 'safety'),
-    [courses]
-  );
+  const resolvedSections = useMemo(() => {
+    const map = new Map(
+      sections.map((sec) => {
+        const slug = sec.slug || sec.value;
+        return [
+          slug,
+          {
+            ...sec,
+            slug,
+            courses: courses.filter((c) => c.category === slug),
+          },
+        ];
+      })
+    );
+    courses.forEach((c) => {
+      if (c?.category && !map.has(c.category)) {
+        map.set(c.category, {
+          id: null,
+          slug: c.category,
+          label: prettifyTrainingSectionSlug(c.category),
+          eyebrow: 'ShipMate Training Program',
+          description: '',
+          sort_order: 999,
+          courses: courses.filter((item) => item.category === c.category),
+        });
+      }
+    });
+    return Array.from(map.values()).sort(
+      (a, b) => Number(a.sort_order ?? 0) - Number(b.sort_order ?? 0) || Number(a.id ?? 0) - Number(b.id ?? 0)
+    );
+  }, [sections, courses]);
 
   return (
     <>
@@ -174,149 +220,158 @@ export default function TrainingPage() {
         </div>
       </section>
 
-      {/* Section 2: Dangerous Goods Transportation Courses & Official Syllabi (Synced from Database) */}
-      <section className="section section-alt" id="dg_transportation">
-        <div className="container">
-          <Reveal className="section-header">
-            <span className="eyebrow eyebrow-navy">49 CFR Part 172, Subpart H • IATA • ICAO • IMDG • ADR/RID/ADN • TDGR • NOMs</span>
-            <h2>Dangerous Goods Transportation</h2>
-            <p className="lead">
-              ShipMate&trade; offers general awareness, general safety, security awareness and function-specific
-              training that comply with the U.S. Department of Transportation&rsquo;s hazardous materials
-              transportation training requirements in <strong>49 CFR part 172, subpart H</strong> as well as the
-              international standards and regulations in the <strong>IATA Dangerous Goods Regulations</strong>,{' '}
-              <strong>ICAO Technical Instructions for the Safe Transport of Dangerous Goods by Air</strong>,{' '}
-              <strong>IMDG Code</strong>, European Agreements on the Transport of Dangerous Goods by Road (
-              <strong>ADR</strong>), Rail (<strong>RID</strong>) and Inland Waterway (<strong>ADN</strong>),
-              Canada&rsquo;s Transport of Dangerous Goods Regulations (<strong>TDGR</strong>) and Mexico&rsquo;s Normas
-              Oficiales Mexicanas (<strong>NOMs</strong>).
-            </p>
-          </Reveal>
+      {/* Dynamic Training Sections & Official Syllabi (Synced from Database) */}
+      {resolvedSections.map((sec, idx) => {
+        const isDg = sec.slug === 'dg-transport';
+        const isSafety = sec.slug === 'safety';
+        const isAlt = idx % 2 === 0;
+        const sectionId = isDg ? 'dg_transportation' : sec.slug;
+        const defaultDgDesc = DEFAULT_TRAINING_SECTIONS[0]?.description || '';
+        const defaultSafetyDesc = DEFAULT_TRAINING_SECTIONS[1]?.description || '';
+        const useRichDgCopy = isDg && (!sec.description || sec.description === defaultDgDesc);
+        const useRichSafetyCopy = isSafety && (!sec.description || sec.description === defaultSafetyDesc);
 
-          <Reveal className="grid-3">
-            {dgTransportCourses.map((course) => {
-              const pdfHref = resolveTrainingPdfUrl(course.pdf_url || course.pdf || '', apiUrl);
-              return (
-                <a
-                  key={course.id || course.title}
-                  className="card"
-                  style={{ padding: 22, display: 'flex', flexDirection: 'column', gap: 10 }}
-                  href={pdfHref}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  <span className="mono" style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-accent-green)' }}>
-                    {course.badge_label || 'COURSE SYLLABUS PDF'}
-                  </span>
-                  <h4 style={{ margin: 0, color: 'var(--text-heading)' }}>{course.title}</h4>
-                  <span
-                    style={{
-                      marginTop: 'auto',
-                      paddingTop: 6,
-                      fontSize: '0.84rem',
-                      fontWeight: 600,
-                      color: 'var(--text-accent-green)',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 6,
-                    }}
-                  >
-                    Download Syllabus <ExternalIcon size={13} />
-                  </span>
-                </a>
-              );
-            })}
-          </Reveal>
+        return (
+          <section
+            key={sec.slug}
+            className={isAlt ? 'section section-alt' : 'section'}
+            id={sectionId}
+          >
+            <div className="container">
+              <Reveal className="section-header">
+                <span className={isAlt ? 'eyebrow eyebrow-navy' : 'eyebrow'}>
+                  {sec.eyebrow ||
+                    (isDg
+                      ? '49 CFR Part 172, Subpart H • IATA • ICAO • IMDG • ADR/RID/ADN • TDGR • NOMs'
+                      : isSafety
+                        ? 'Occupational Safety & Health (OSH)'
+                        : 'ShipMate Regulatory Training')}
+                </span>
+                <h2>{sec.label}</h2>
+                {useRichDgCopy ? (
+                  <p className="lead">
+                    ShipMate&trade; offers general awareness, general safety, security awareness and function-specific
+                    training that comply with the U.S. Department of Transportation&rsquo;s hazardous materials
+                    transportation training requirements in <strong>49 CFR part 172, subpart H</strong> as well as the
+                    international standards and regulations in the <strong>IATA Dangerous Goods Regulations</strong>,{' '}
+                    <strong>ICAO Technical Instructions for the Safe Transport of Dangerous Goods by Air</strong>,{' '}
+                    <strong>IMDG Code</strong>, European Agreements on the Transport of Dangerous Goods by Road (
+                    <strong>ADR</strong>), Rail (<strong>RID</strong>) and Inland Waterway (<strong>ADN</strong>),
+                    Canada&rsquo;s Transport of Dangerous Goods Regulations (<strong>TDGR</strong>) and Mexico&rsquo;s Normas
+                    Oficiales Mexicanas (<strong>NOMs</strong>).
+                  </p>
+                ) : useRichSafetyCopy ? (
+                  <>
+                    <p className="lead">
+                      ShipMate&trade; has a number of safety courses that will help ensure compliance with state and federal
+                      Occupational Safety and Health (OSH) requirements. Our chemical management and hazard communication
+                      courses can be customized to address those products and processes that your company handles or performs.
+                    </p>
+                    <p className="text-muted" style={{ marginTop: 8, fontSize: '0.92rem' }}>
+                      Click on each course below to download a course syllabus.
+                    </p>
+                  </>
+                ) : sec.description ? (
+                  <>
+                    <p className="lead">{sec.description}</p>
+                    <p className="text-muted" style={{ marginTop: 8, fontSize: '0.92rem' }}>
+                      Click on each course below to download a course syllabus.
+                    </p>
+                  </>
+                ) : (
+                  <p className="text-muted" style={{ marginTop: 8, fontSize: '0.92rem' }}>
+                    Click on each course below to download a course syllabus.
+                  </p>
+                )}
+              </Reveal>
 
-          <Reveal style={{ marginTop: 28 }}>
-            <div className="card" style={{ padding: 28 }}>
-              <p className="text-muted" style={{ fontSize: '0.94rem', lineHeight: 1.75, marginBottom: 18 }}>
-                Each course includes a <strong>comprehensive examination</strong> and a{' '}
-                <strong>Certificate of Completion</strong> for those that successfully complete the course of
-                instruction. Each of these courses is available <strong>on-site</strong>, as a{' '}
-                <strong>self-study program</strong>, or <strong>on the web</strong>. ShipMate&trade; is the preferred
-                web-based training provider for many companies and organizations including:
-              </p>
-              <div
-                style={{
-                  background: '#FFFFFF',
-                  border: '1px solid var(--border-subtle)',
-                  borderRadius: 'var(--radius-md)',
-                  padding: '16px 20px',
-                  display: 'flex',
-                  justifyContent: 'center',
-                }}
-              >
-                <img
-                  src={PREFERRED_BANNER}
-                  alt="Preferred web-based training partner organizations"
-                  loading="lazy"
-                  style={{ maxWidth: '100%', height: 'auto', display: 'block' }}
-                />
-              </div>
+              {sec.courses.length > 0 ? (
+                <Reveal className="grid-3">
+                  {sec.courses.map((course) => {
+                    const pdfHref = resolveTrainingPdfUrl(course.pdf_url || course.pdf || '', apiUrl);
+                    return (
+                      <a
+                        key={course.id || course.title}
+                        className="card"
+                        style={{ padding: 22, display: 'flex', flexDirection: 'column', gap: 10 }}
+                        href={pdfHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        <span className="mono" style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-accent-green)' }}>
+                          {course.badge_label || 'COURSE SYLLABUS PDF'}
+                        </span>
+                        <h4 style={{ margin: 0, color: 'var(--text-heading)' }}>{course.title}</h4>
+                        <span
+                          style={{
+                            marginTop: 'auto',
+                            paddingTop: 6,
+                            fontSize: '0.84rem',
+                            fontWeight: 600,
+                            color: 'var(--text-accent-green)',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 6,
+                          }}
+                        >
+                          Download Syllabus <ExternalIcon size={13} />
+                        </span>
+                      </a>
+                    );
+                  })}
+                </Reveal>
+              ) : (
+                <div className="card" style={{ padding: 24, textAlign: 'center' }}>
+                  <p className="text-muted" style={{ margin: 0 }}>
+                    Course syllabi for <strong>{sec.label}</strong> are being updated. Contact ShipMate&trade; at{' '}
+                    <a href="tel:+13103703600" className="text-green" style={{ fontWeight: 600 }}>
+                      +1 (310) 370-3600
+                    </a>{' '}
+                    for current outlines and enrollment details.
+                  </p>
+                </div>
+              )}
+
+              {isDg ? (
+                <Reveal style={{ marginTop: 28 }}>
+                  <div className="card" style={{ padding: 28 }}>
+                    <p className="text-muted" style={{ fontSize: '0.94rem', lineHeight: 1.75, marginBottom: 18 }}>
+                      Each course includes a <strong>comprehensive examination</strong> and a{' '}
+                      <strong>Certificate of Completion</strong> for those that successfully complete the course of
+                      instruction. Each of these courses is available <strong>on-site</strong>, as a{' '}
+                      <strong>self-study program</strong>, or <strong>on the web</strong>. ShipMate&trade; is the preferred
+                      web-based training provider for many companies and organizations including:
+                    </p>
+                    <div
+                      style={{
+                        background: '#FFFFFF',
+                        border: '1px solid var(--border-subtle)',
+                        borderRadius: 'var(--radius-md)',
+                        padding: '16px 20px',
+                        display: 'flex',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      <img
+                        src={PREFERRED_BANNER}
+                        alt="Preferred web-based training partner organizations"
+                        loading="lazy"
+                        style={{ maxWidth: '100%', height: 'auto', display: 'block' }}
+                      />
+                    </div>
+                  </div>
+                </Reveal>
+              ) : (
+                <p className="text-muted" style={{ marginTop: 22, fontSize: '0.92rem', lineHeight: 1.7 }}>
+                  Each course includes a comprehensive examination and a Certificate of Completion for those that
+                  successfully complete the course of instruction. Each of these courses is available on-site, as a
+                  self-study program, or on the web.
+                </p>
+              )}
             </div>
-          </Reveal>
-        </div>
-      </section>
-
-      {/* Section 3: Safety Courses & Official Syllabi (Synced from Database) */}
-      <section className="section">
-        <div className="container">
-          <Reveal className="section-header">
-            <span className="eyebrow">Occupational Safety &amp; Health (OSH)</span>
-            <h2>Safety</h2>
-            <p className="lead">
-              ShipMate&trade; has a number of safety courses that will help ensure compliance with state and federal
-              Occupational Safety and Health (OSH) requirements. Our chemical management and hazard communication
-              courses can be customized to address those products and processes that your company handles or performs.
-            </p>
-            <p className="text-muted" style={{ marginTop: 8, fontSize: '0.92rem' }}>
-              Click on each course below to download a course syllabus.
-            </p>
-          </Reveal>
-
-          <Reveal className="grid-3">
-            {safetyCourses.map((course) => {
-              const pdfHref = resolveTrainingPdfUrl(course.pdf_url || course.pdf || '', apiUrl);
-              return (
-                <a
-                  key={course.id || course.title}
-                  className="card"
-                  style={{ padding: 22, display: 'flex', flexDirection: 'column', gap: 10 }}
-                  href={pdfHref}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  <span className="mono" style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-accent-green)' }}>
-                    {course.badge_label || 'COURSE SYLLABUS PDF'}
-                  </span>
-                  <h4 style={{ margin: 0, color: 'var(--text-heading)' }}>{course.title}</h4>
-                  <span
-                    style={{
-                      marginTop: 'auto',
-                      paddingTop: 6,
-                      fontSize: '0.84rem',
-                      fontWeight: 600,
-                      color: 'var(--text-accent-green)',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 6,
-                    }}
-                  >
-                    Download Syllabus <ExternalIcon size={13} />
-                  </span>
-                </a>
-              );
-            })}
-          </Reveal>
-
-          <p className="text-muted" style={{ marginTop: 22, fontSize: '0.92rem', lineHeight: 1.7 }}>
-            Each course includes a comprehensive examination and a Certificate of Completion for those that
-            successfully complete the course of instruction. Each of these courses is available on-site, as a
-            self-study program, or on the web.
-          </p>
-        </div>
-      </section>
+          </section>
+        );
+      })}
 
       {/* Section 4: ShipMate™ University & CCAR® HazmatU (Official ShipMate Copy) */}
       <section className="section section-alt">

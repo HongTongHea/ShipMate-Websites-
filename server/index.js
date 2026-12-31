@@ -10,7 +10,12 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { REAL_BLOG_POSTS } from '../src/data/blogData.js';
 import { SAMPLE_CLIENTS } from '../src/data/shipmateData.js';
-import { DEFAULT_TRAINING_COURSES, normalizeTrainingCategory } from '../src/data/trainingData.js';
+import {
+  DEFAULT_TRAINING_COURSES,
+  DEFAULT_TRAINING_SECTIONS,
+  normalizeTrainingCategory,
+  normalizeTrainingSectionSlug,
+} from '../src/data/trainingData.js';
 
 const DEFAULT_CLIENT_SECTORS = Object.fromEntries(
   SAMPLE_CLIENTS.map((g, idx) => [g.id, { id: g.id, sector: g.sector, order: idx + 1 }])
@@ -575,12 +580,45 @@ async function initDatabase() {
     }
   }
 
+  // Ensure training_sections table exists & seed default sections if empty
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS training_sections (
+      id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+      slug VARCHAR(64) NOT NULL,
+      label VARCHAR(160) NOT NULL,
+      eyebrow VARCHAR(255) NOT NULL DEFAULT '',
+      description TEXT NULL,
+      sort_order INT NOT NULL DEFAULT 0,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      PRIMARY KEY (id),
+      UNIQUE KEY uq_training_sections_slug (slug),
+      KEY idx_training_sections_sort (sort_order)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `);
+
+  const [[{ trainingSectionCount }]] = await pool.query('SELECT COUNT(*) AS trainingSectionCount FROM training_sections');
+  if (trainingSectionCount === 0 && Array.isArray(DEFAULT_TRAINING_SECTIONS) && DEFAULT_TRAINING_SECTIONS.length > 0) {
+    const seedSectionRows = DEFAULT_TRAINING_SECTIONS.map((s, idx) => [
+      s.slug,
+      s.label,
+      s.eyebrow || '',
+      s.description || '',
+      Number(s.sort_order || idx + 1),
+    ]);
+    await pool.query(
+      'INSERT IGNORE INTO training_sections (slug, label, eyebrow, description, sort_order) VALUES ?',
+      [seedSectionRows]
+    );
+    console.log(`Seeded ${seedSectionRows.length} training sections into ${DB_CONFIG.database}.training_sections`);
+  }
+
   // Ensure training_courses table exists & seed default 16 ShipMate course syllabi if empty
   await pool.query(`
     CREATE TABLE IF NOT EXISTS training_courses (
       id INT UNSIGNED NOT NULL AUTO_INCREMENT,
       title VARCHAR(255) NOT NULL,
-      category VARCHAR(40) NOT NULL DEFAULT 'dg-transport',
+      category VARCHAR(64) NOT NULL DEFAULT 'dg-transport',
       badge_label VARCHAR(120) NOT NULL DEFAULT 'COURSE SYLLABUS PDF',
       pdf_url VARCHAR(500) NOT NULL,
       sort_order INT NOT NULL DEFAULT 0,
@@ -1363,6 +1401,119 @@ function mapTrainingCourseRow(row) {
   };
 }
 
+function mapTrainingSectionRow(row) {
+  return {
+    id: Number(row.id),
+    slug: row.slug,
+    value: row.slug,
+    label: row.label,
+    eyebrow: row.eyebrow || '',
+    description: row.description || '',
+    sort_order: Number(row.sort_order || 0),
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+  };
+}
+
+app.get('/api/training/sections', async (_req, res) => {
+  try {
+    const db = await getPool();
+    const [rows] = await db.query('SELECT * FROM training_sections ORDER BY sort_order ASC, id ASC');
+    res.json({ ok: true, sections: rows.map(mapTrainingSectionRow) });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+app.post('/api/training/sections', requireAdminAuth, requirePermission('create'), async (req, res) => {
+  try {
+    const db = await getPool();
+    const label = String(req.body?.label || '').trim();
+    const slug = normalizeTrainingSectionSlug(req.body?.slug || label);
+    const eyebrow = String(req.body?.eyebrow || '').trim();
+    const description = String(req.body?.description || '').trim();
+    let sortOrder = Number(req.body?.sort_order);
+
+    if (!label || !slug) {
+      return res.status(400).json({ ok: false, error: 'Training section name is required.' });
+    }
+    const [existing] = await db.query(
+      'SELECT id FROM training_sections WHERE slug = ? OR LOWER(label) = LOWER(?) LIMIT 1',
+      [slug, label]
+    );
+    if (existing.length > 0) {
+      return res.status(409).json({ ok: false, error: `Training section "${label}" already exists.` });
+    }
+    if (!Number.isFinite(sortOrder) || sortOrder <= 0) {
+      const [[maxRow]] = await db.query('SELECT COALESCE(MAX(sort_order), 0) AS m FROM training_sections');
+      sortOrder = Number(maxRow?.m || 0) + 1;
+    }
+    const [insertRes] = await db.query(
+      'INSERT INTO training_sections (slug, label, eyebrow, description, sort_order) VALUES (?, ?, ?, ?, ?)',
+      [slug, label, eyebrow, description, sortOrder]
+    );
+    const [[created]] = await db.query('SELECT * FROM training_sections WHERE id = ?', [insertRes.insertId]);
+    res.status(201).json({ ok: true, section: mapTrainingSectionRow(created) });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+app.put('/api/training/sections/:id', requireAdminAuth, requirePermission('edit'), async (req, res) => {
+  try {
+    const db = await getPool();
+    const id = Number(req.params.id);
+    const [[existing]] = await db.query('SELECT * FROM training_sections WHERE id = ? LIMIT 1', [id]);
+    if (!existing) return res.status(404).json({ ok: false, error: 'Training section not found.' });
+
+    const label = String(req.body?.label ?? existing.label).trim();
+    const eyebrow = req.body?.eyebrow !== undefined ? String(req.body.eyebrow || '').trim() : existing.eyebrow || '';
+    const description =
+      req.body?.description !== undefined ? String(req.body.description || '').trim() : existing.description || '';
+    const sortOrder =
+      req.body?.sort_order !== undefined && req.body?.sort_order !== ''
+        ? Number(req.body.sort_order) || 0
+        : Number(existing.sort_order || 0);
+
+    if (!label) return res.status(400).json({ ok: false, error: 'Training section name is required.' });
+    const [conflict] = await db.query(
+      'SELECT id FROM training_sections WHERE LOWER(label) = LOWER(?) AND id <> ? LIMIT 1',
+      [label, id]
+    );
+    if (conflict.length > 0) {
+      return res.status(409).json({ ok: false, error: `Training section "${label}" already exists.` });
+    }
+    await db.query(
+      'UPDATE training_sections SET label = ?, eyebrow = ?, description = ?, sort_order = ? WHERE id = ?',
+      [label, eyebrow, description, sortOrder, id]
+    );
+    const [[updated]] = await db.query('SELECT * FROM training_sections WHERE id = ?', [id]);
+    res.json({ ok: true, section: mapTrainingSectionRow(updated) });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+app.delete('/api/training/sections/:id', requireAdminAuth, requirePermission('delete'), async (req, res) => {
+  try {
+    const db = await getPool();
+    const id = Number(req.params.id);
+    const [[existing]] = await db.query('SELECT * FROM training_sections WHERE id = ? LIMIT 1', [id]);
+    if (!existing) return res.status(404).json({ ok: false, error: 'Training section not found.' });
+
+    const [delCourses] = await db.query('DELETE FROM training_courses WHERE category = ?', [existing.slug]);
+    await db.query('DELETE FROM training_sections WHERE id = ?', [id]);
+    res.json({
+      ok: true,
+      deletedId: id,
+      deletedSlug: existing.slug,
+      deletedCoursesCount: Number(delCourses.affectedRows || 0),
+    });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
 app.get('/api/training/courses', async (req, res) => {
   try {
     const db = await getPool();
@@ -1379,8 +1530,15 @@ app.get('/api/training/courses', async (req, res) => {
       params.push(like, like, like);
     }
     const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
-    const [rows] = await db.query(`SELECT * FROM training_courses ${where} ORDER BY id DESC`, params);
-    res.json({ ok: true, courses: rows.map(mapTrainingCourseRow) });
+    const [[rows], [sectionRows]] = await Promise.all([
+      db.query(`SELECT * FROM training_courses ${where} ORDER BY id DESC`, params),
+      db.query('SELECT * FROM training_sections ORDER BY sort_order ASC, id ASC'),
+    ]);
+    res.json({
+      ok: true,
+      courses: rows.map(mapTrainingCourseRow),
+      sections: sectionRows.map(mapTrainingSectionRow),
+    });
   } catch (err) {
     res.status(500).json({ ok: false, error: err.message });
   }
@@ -2811,7 +2969,7 @@ app.delete('/api/inquiries/hazdox/:id', requireAdminAuth, requirePermission('del
 });
 
 // ==================== DATABASE BACKUP & RESTORE (SQL) ====================
-const BACKUP_TABLES = ['admin_users', 'categories', 'library_forms', 'blog_posts', 'client_industries', 'sample_clients', 'training_courses', 'email_settings', 'hazdox_inquiries'];
+const BACKUP_TABLES = ['admin_users', 'categories', 'library_forms', 'blog_posts', 'client_industries', 'sample_clients', 'training_sections', 'training_courses', 'email_settings', 'hazdox_inquiries'];
 const ALLOWED_BACKUP_TABLE_SET = new Set(BACKUP_TABLES);
 
 function escapeMySqlLiteral(value) {

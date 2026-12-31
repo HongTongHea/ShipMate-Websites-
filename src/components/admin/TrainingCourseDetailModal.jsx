@@ -1,13 +1,14 @@
 import { CancelIcon, EditIcon, ExternalIcon, EyeIcon } from '../Icons';
 import {
-  TRAINING_CATEGORY_LABEL_MAP,
   getTrainingPdfFilename,
+  prettifyTrainingSectionSlug,
   resolveTrainingPdfUrl,
 } from '../../data/trainingData';
 import { apiUrl } from '../../utils/api';
 
 export default function TrainingCourseDetailModal({
   selectedCourse,
+  sectionLabelMap = {},
   canEdit = true,
   onClose,
   onEdit,
@@ -16,6 +17,9 @@ export default function TrainingCourseDetailModal({
   const pdfHref = resolveTrainingPdfUrl(rawPdf, apiUrl);
   const pdfFilename = getTrainingPdfFilename(rawPdf);
   const isSafety = selectedCourse?.category === 'safety';
+  const sectionLabel =
+    sectionLabelMap[selectedCourse?.category] ||
+    prettifyTrainingSectionSlug(selectedCourse?.category);
 
   return (
     <div
@@ -56,7 +60,7 @@ export default function TrainingCourseDetailModal({
                       color: isSafety ? 'var(--text-accent-green)' : 'var(--eyebrow-navy-text)',
                     }}
                   >
-                    {TRAINING_CATEGORY_LABEL_MAP[selectedCourse.category] || 'Dangerous Goods Transportation'}
+                    {sectionLabel}
                   </span>
                 </div>
                 <div style={{ flex: '1 1 260px', minWidth: 0 }}>

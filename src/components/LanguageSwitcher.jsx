@@ -1,4 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
+import {
+  VALID_LANG_CODES,
+  applyDocumentLanguageClass,
+  ensureGoogleTranslateReady,
+  getSavedScopeLang,
+  getScopeFromPathname,
+  restoreSiteGoogTransCookie,
+  saveScopeLang,
+  triggerGoogleTranslateCombo,
+  writeGoogTransCookie,
+} from '../utils/languageScope';
 
 export const LANGUAGES = [
   {
@@ -43,8 +54,6 @@ export const LANGUAGES = [
   },
 ];
 
-const VALID_CODES = new Set(LANGUAGES.map((l) => l.code));
-
 export function LangFlag({ code, size = 20 }) {
   const height = Math.round((size * 14) / 20);
   const item = LANGUAGES.find((l) => l.code === code) || LANGUAGES[0];
@@ -62,68 +71,20 @@ export function LangFlag({ code, size = 20 }) {
   );
 }
 
-function readCookieLang() {
-  try {
-    const match = document.cookie.match(/(?:^|;\s*)googtrans=([^;]+)/);
-    if (match) {
-      const val = decodeURIComponent(match[1]);
-      const parts = val.split('/').filter(Boolean);
-      const target = parts[parts.length - 1];
-      if (target && VALID_CODES.has(target)) return target;
-    }
-  } catch {
-    // Ignore cookie read error
-  }
-  return null;
-}
+export default function LanguageSwitcher({ variant = 'dropdown', scope }) {
+  const resolvedScope = scope || getScopeFromPathname();
+  const isAdminScope = resolvedScope === 'admin';
 
-function setGoogTransCookie(code) {
-  const host = window.location.hostname;
-  const isLocal = host === 'localhost' || /^\d+\.\d+\.\d+\.\d+$/.test(host);
-  if (code === 'en') {
-    document.cookie = 'googtrans=/en/en; path=/';
-    document.cookie = 'googtrans=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
-    if (!isLocal) {
-      document.cookie = `googtrans=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/; domain=.${host}`;
-    }
-  } else {
-    document.cookie = `googtrans=/en/${code}; path=/`;
-    if (!isLocal) {
-      document.cookie = `googtrans=/en/${code}; path=/; domain=.${host}`;
-    }
-  }
-}
-
-function triggerGoogleTranslateCombo(code) {
-  const combo = document.querySelector('.goog-te-combo');
-  if (!combo) return false;
-  combo.value = code;
-  combo.dispatchEvent(new Event('change', { bubbles: true }));
-  return true;
-}
-
-function applyDocumentLanguageClass(code) {
-  const normalized = VALID_CODES.has(code) ? code : 'en';
-  document.documentElement.setAttribute('data-lang', normalized);
-  if (normalized === 'km') {
-    document.documentElement.classList.add('kantumruy-pro');
-  } else {
-    document.documentElement.classList.remove('kantumruy-pro');
-  }
-}
-
-export default function LanguageSwitcher({ variant = 'dropdown' }) {
-  const [lang, setLang] = useState(() => {
-    const cookieLang = readCookieLang();
-    if (cookieLang) return cookieLang;
-    const saved = localStorage.getItem('shipmate-lang');
-    return saved && VALID_CODES.has(saved) ? saved : 'en';
-  });
+  const [lang, setLang] = useState(() => getSavedScopeLang(resolvedScope));
   const [open, setOpen] = useState(false);
   const wrapRef = useRef(null);
   const retryRef = useRef(null);
 
   const currentLang = LANGUAGES.find((l) => l.code === lang) || LANGUAGES[0];
+
+  useEffect(() => {
+    setLang(getSavedScopeLang(resolvedScope));
+  }, [resolvedScope]);
 
   useEffect(() => {
     applyDocumentLanguageClass(lang);
@@ -148,8 +109,11 @@ export default function LanguageSwitcher({ variant = 'dropdown' }) {
 
   useEffect(() => {
     const onLangEvent = (e) => {
-      if (e.detail && VALID_CODES.has(e.detail)) {
-        setLang(e.detail);
+      const detail = e.detail;
+      if (detail && typeof detail === 'object') {
+        if (detail.scope === resolvedScope && VALID_LANG_CODES.has(detail.code)) {
+          setLang(detail.code);
+        }
       }
     };
     window.addEventListener('shipmate-lang-change', onLangEvent);
@@ -157,16 +121,33 @@ export default function LanguageSwitcher({ variant = 'dropdown' }) {
       window.removeEventListener('shipmate-lang-change', onLangEvent);
       if (retryRef.current) clearInterval(retryRef.current);
     };
-  }, []);
+  }, [resolvedScope]);
+
+  const scheduleAdminCookieRestore = () => {
+    if (!isAdminScope) return;
+    // Keep public website's root googtrans cookie strictly synced to shipmate-site-lang
+    // so Google Translate's internal cookie write never leaks Admin's language to the website.
+    window.setTimeout(restoreSiteGoogTransCookie, 50);
+    window.setTimeout(restoreSiteGoogTransCookie, 350);
+    window.setTimeout(restoreSiteGoogTransCookie, 1000);
+  };
 
   const selectLanguage = (code) => {
-    if (!VALID_CODES.has(code)) return;
+    if (!VALID_LANG_CODES.has(code)) return;
     setLang(code);
     setOpen(false);
-    localStorage.setItem('shipmate-lang', code);
+    saveScopeLang(resolvedScope, code);
     applyDocumentLanguageClass(code);
-    setGoogTransCookie(code);
-    window.dispatchEvent(new CustomEvent('shipmate-lang-change', { detail: code }));
+
+    if (isAdminScope) {
+      writeGoogTransCookie(code, '/admin');
+    } else {
+      writeGoogTransCookie(code, '/');
+    }
+
+    window.dispatchEvent(
+      new CustomEvent('shipmate-lang-change', { detail: { scope: resolvedScope, code } })
+    );
 
     if (retryRef.current) {
       clearInterval(retryRef.current);
@@ -174,50 +155,67 @@ export default function LanguageSwitcher({ variant = 'dropdown' }) {
     }
 
     if (code === 'en') {
-      const triggered = triggerGoogleTranslateCombo('en');
       const isTranslated =
         document.documentElement.classList.contains('translated-ltr') ||
         document.documentElement.classList.contains('translated-rtl');
-      if (isTranslated) {
-        try {
-          const bannerFrame = document.querySelector('iframe.goog-te-banner-frame, iframe.VIpgJd-ZVi9od-ORHb-OEVmcd');
-          const restoreBtn = bannerFrame?.contentDocument?.querySelector('[id=":1.restore"], button[id*="restore"]');
-          if (restoreBtn) {
-            restoreBtn.click();
-            return;
+
+      if (!isTranslated) {
+        if (isAdminScope) restoreSiteGoogTransCookie();
+        return;
+      }
+
+      const triggered = triggerGoogleTranslateCombo('en');
+      if (isAdminScope) scheduleAdminCookieRestore();
+
+      try {
+        const bannerFrame = document.querySelector('iframe.goog-te-banner-frame, iframe.VIpgJd-ZVi9od-ORHb-OEVmcd');
+        const restoreBtn = bannerFrame?.contentDocument?.querySelector('[id=":1.restore"], button[id*="restore"]');
+        if (restoreBtn) {
+          restoreBtn.click();
+          if (isAdminScope) scheduleAdminCookieRestore();
+          return;
+        }
+      } catch {
+        // Cross-origin frame access ignored
+      }
+
+      if (!triggered) {
+        if (isAdminScope) restoreSiteGoogTransCookie();
+        window.location.reload();
+      } else {
+        window.setTimeout(() => {
+          if (isAdminScope) restoreSiteGoogTransCookie();
+          if (
+            document.documentElement.classList.contains('translated-ltr') ||
+            document.documentElement.classList.contains('translated-rtl')
+          ) {
+            window.location.reload();
           }
-        } catch {
-          // Cross-origin frame access ignored
-        }
-        if (!triggered) {
-          window.location.reload();
-        } else {
-          setTimeout(() => {
-            if (
-              document.documentElement.classList.contains('translated-ltr') ||
-              document.documentElement.classList.contains('translated-rtl')
-            ) {
-              window.location.reload();
-            }
-          }, 250);
-        }
+        }, 280);
       }
       return;
     }
 
-    if (!triggerGoogleTranslateCombo(code)) {
-      let attempts = 0;
-      retryRef.current = setInterval(() => {
-        attempts += 1;
-        if (triggerGoogleTranslateCombo(code) || attempts >= 16) {
-          clearInterval(retryRef.current);
-          retryRef.current = null;
-        }
-      }, 250);
+    // Lazily boot Google Translate on demand if this tab started in English
+    ensureGoogleTranslateReady(code);
+
+    if (triggerGoogleTranslateCombo(code)) {
+      scheduleAdminCookieRestore();
+      return;
     }
+
+    let attempts = 0;
+    retryRef.current = window.setInterval(() => {
+      attempts += 1;
+      if (triggerGoogleTranslateCombo(code) || attempts >= 24) {
+        clearInterval(retryRef.current);
+        retryRef.current = null;
+        scheduleAdminCookieRestore();
+      }
+    }, 250);
   };
 
-  // Compact horizontal pill group with Flags for Mobile Navigation Drawer
+  // Compact horizontal pill group with Flags
   if (variant === 'pills') {
     return (
       <div className="lang-pills notranslate" translate="no" role="group" aria-label="Switch language">
@@ -228,7 +226,7 @@ export default function LanguageSwitcher({ variant = 'dropdown' }) {
             className={`lang-pill-btn${lang === item.code ? ' active' : ''}`}
             onClick={() => selectLanguage(item.code)}
             aria-pressed={lang === item.code}
-            title={`Translate to ${item.name}`}
+            title={`Switch language to ${item.name}`}
           >
             <LangFlag code={item.code} size={18} />
             <span>{item.short}</span>
@@ -247,8 +245,8 @@ export default function LanguageSwitcher({ variant = 'dropdown' }) {
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={`Language: ${currentLang.name}. Switch language`}
-        title="Translate website (Google Translate)"
+        aria-label={`${isAdminScope ? 'Admin' : 'Website'} language: ${currentLang.name}. Switch languages`}
+        title="Switch Languages"
       >
         <LangFlag code={currentLang.code} size={20} />
         <span className="lang-trigger-code">{currentLang.short}</span>
@@ -269,8 +267,12 @@ export default function LanguageSwitcher({ variant = 'dropdown' }) {
       </button>
 
       {open && (
-        <div className="lang-menu" role="menu" aria-label="Select website language">
-          <div className="lang-menu-head">Google Translate</div>
+        <div
+          className="lang-menu"
+          role="menu"
+          aria-label={isAdminScope ? 'Select admin dashboard language' : 'Select website language'}
+        >
+          <div className="lang-menu-head">Switch Languages</div>
           {LANGUAGES.map((item) => (
             <button
               key={item.code}

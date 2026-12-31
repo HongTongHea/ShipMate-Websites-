@@ -1,7 +1,33 @@
-export const TRAINING_CATEGORY_OPTIONS = [
-  { value: 'dg-transport', label: 'Dangerous Goods Transportation', short: 'DG Transport' },
-  { value: 'safety', label: 'Safety', short: 'Safety' },
+export const DEFAULT_TRAINING_SECTIONS = [
+  {
+    id: 1,
+    slug: 'dg-transport',
+    value: 'dg-transport',
+    label: 'Dangerous Goods Transportation',
+    short: 'DG Transport',
+    eyebrow: '49 CFR Part 172, Subpart H • IATA • ICAO • IMDG • ADR/RID/ADN • TDGR • NOMs',
+    description:
+      'General awareness, general safety, security awareness, and function-specific training complying with U.S. DOT 49 CFR Part 172, Subpart H, IATA DGR, ICAO TI, IMDG Code, ADR/RID/ADN, TDGR, and NOMs.',
+    sort_order: 1,
+  },
+  {
+    id: 2,
+    slug: 'safety',
+    value: 'safety',
+    label: 'Safety',
+    short: 'Safety',
+    eyebrow: 'Occupational Safety & Health (OSH)',
+    description:
+      'Safety courses that help ensure compliance with state and federal Occupational Safety and Health (OSH) requirements, including customizable chemical management and hazard communication programs.',
+    sort_order: 2,
+  },
 ];
+
+export const TRAINING_CATEGORY_OPTIONS = DEFAULT_TRAINING_SECTIONS.map((s) => ({
+  value: s.slug,
+  label: s.label,
+  short: s.short,
+}));
 
 export const TRAINING_CATEGORY_LABEL_MAP = Object.fromEntries(
   TRAINING_CATEGORY_OPTIONS.map((c) => [c.value, c.label])
@@ -141,11 +167,30 @@ export const DEFAULT_TRAINING_COURSES = [
 ];
 
 const LOCAL_TRAINING_COURSES_KEY = 'shipmate_local_training_courses_v2';
+const LOCAL_TRAINING_SECTIONS_KEY = 'shipmate_local_training_sections_v1';
+
+export function normalizeTrainingSectionSlug(raw) {
+  return String(raw || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 64);
+}
 
 export function normalizeTrainingCategory(raw) {
-  const clean = String(raw || '').trim().toLowerCase();
-  if (clean === 'safety') return 'safety';
-  return 'dg-transport';
+  const slug = normalizeTrainingSectionSlug(raw);
+  return slug || 'dg-transport';
+}
+
+export function prettifyTrainingSectionSlug(slug) {
+  const matched = DEFAULT_TRAINING_SECTIONS.find((s) => s.slug === slug);
+  if (matched) return matched.label;
+  return String(slug || '')
+    .split('-')
+    .filter(Boolean)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(' ');
 }
 
 export function resolveTrainingPdfUrl(rawUrl, apiUrlFn) {
@@ -170,6 +215,27 @@ export function getTrainingPdfFilename(rawUrl) {
     return decodeURIComponent(last);
   } catch {
     return 'syllabus.pdf';
+  }
+}
+
+export function loadLocalTrainingSectionsFallback() {
+  try {
+    const raw = window.localStorage.getItem(LOCAL_TRAINING_SECTIONS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed;
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  return DEFAULT_TRAINING_SECTIONS.map((s) => ({ ...s }));
+}
+
+export function saveLocalTrainingSectionsFallback(sections) {
+  try {
+    window.localStorage.setItem(LOCAL_TRAINING_SECTIONS_KEY, JSON.stringify(sections || []));
+  } catch {
+    // Ignore storage write errors
   }
 }
 

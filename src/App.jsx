@@ -1,6 +1,14 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { isAdminNavLocked } from './utils/adminAuth';
+import {
+  applyDocumentLanguageClass,
+  ensureGoogleTranslateReady,
+  getSavedScopeLang,
+  getScopeFromPathname,
+  restoreSiteGoogTransCookie,
+  triggerGoogleTranslateCombo,
+} from './utils/languageScope';
 import Layout from './components/Layout';
 import HomePage from './pages/HomePage';
 import AboutPage from './pages/AboutPage';
@@ -22,6 +30,36 @@ import AdminDashboardPage from './pages/AdminDashboardPage';
 
 export default function App() {
   const location = useLocation();
+  const prevScopeRef = useRef(getScopeFromPathname(location.pathname));
+
+  // Keep Admin Dashboard and Public Website languages strictly isolated on SPA transitions
+  useEffect(() => {
+    const nextScope = getScopeFromPathname(location.pathname);
+    if (prevScopeRef.current === nextScope) return;
+    prevScopeRef.current = nextScope;
+
+    const targetLang = getSavedScopeLang(nextScope);
+    applyDocumentLanguageClass(targetLang);
+
+    const isTranslated =
+      document.documentElement.classList.contains('translated-ltr') ||
+      document.documentElement.classList.contains('translated-rtl');
+
+    if (targetLang === 'en') {
+      if (isTranslated) {
+        if (nextScope === 'site') restoreSiteGoogTransCookie();
+        window.location.reload();
+      }
+      return;
+    }
+
+    ensureGoogleTranslateReady(targetLang);
+    if (!triggerGoogleTranslateCombo(targetLang)) {
+      window.location.reload();
+    } else if (nextScope === 'admin') {
+      window.setTimeout(restoreSiteGoogTransCookie, 350);
+    }
+  }, [location.pathname]);
 
   useEffect(() => {
     const enforceAdminLock = () => {

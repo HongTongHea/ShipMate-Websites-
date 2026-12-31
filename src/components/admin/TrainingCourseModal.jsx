@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { CancelIcon, ExternalIcon, EyeIcon, SaveIcon } from '../Icons';
 import {
-  TRAINING_CATEGORY_OPTIONS,
+  DEFAULT_TRAINING_SECTIONS,
   getTrainingPdfFilename,
   resolveTrainingPdfUrl,
 } from '../../data/trainingData';
@@ -12,6 +12,7 @@ export default function TrainingCourseModal({
   editingCourseId,
   courseState,
   setCourseState,
+  sections = DEFAULT_TRAINING_SECTIONS,
   pdfMode,
   setPdfMode,
   pdfFile,
@@ -20,6 +21,7 @@ export default function TrainingCourseModal({
   onClose,
   onSubmit,
 }) {
+  const sectionList = Array.isArray(sections) && sections.length > 0 ? sections : DEFAULT_TRAINING_SECTIONS;
   const [localPreviewUrl, setLocalPreviewUrl] = useState('');
 
   useEffect(() => {
@@ -86,11 +88,14 @@ export default function TrainingCourseModal({
                     value={courseState.category}
                     onChange={(e) => setCourseState({ ...courseState, category: e.target.value })}
                   >
-                    {TRAINING_CATEGORY_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
+                    {sectionList.map((sec) => {
+                      const slug = sec.slug || sec.value;
+                      return (
+                        <option key={slug} value={slug}>
+                          {sec.label}
+                        </option>
+                      );
+                    })}
                   </select>
                 </div>
 

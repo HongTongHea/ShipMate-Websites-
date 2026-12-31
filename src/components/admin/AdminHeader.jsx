@@ -33,7 +33,7 @@ export default function AdminHeader({
       </div>
 
       <div className="adm-header-right">
-        <LanguageSwitcher />
+        <LanguageSwitcher scope="admin" />
 
         <div className="adm-theme-switch" role="group" aria-label="Theme mode">
           <button

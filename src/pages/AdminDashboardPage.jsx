@@ -36,6 +36,7 @@ import SettingsTab from '../components/admin/SettingsTab';
 import TrainingCourseDetailModal from '../components/admin/TrainingCourseDetailModal';
 import TrainingCourseModal from '../components/admin/TrainingCourseModal';
 import TrainingCoursesTab from '../components/admin/TrainingCoursesTab';
+import TrainingSectionManagerModal from '../components/admin/TrainingSectionManagerModal';
 import UserModal from '../components/admin/UserModal';
 import UsersTab from '../components/admin/UsersTab';
 import {
@@ -73,9 +74,14 @@ import {
   saveLocalIndustriesFallback,
 } from '../utils/clientsData';
 import {
+  DEFAULT_TRAINING_SECTIONS,
   loadLocalTrainingCoursesFallback,
+  loadLocalTrainingSectionsFallback,
   normalizeTrainingCategory,
+  normalizeTrainingSectionSlug,
+  prettifyTrainingSectionSlug,
   saveLocalTrainingCoursesFallback,
+  saveLocalTrainingSectionsFallback,
 } from '../data/trainingData';
 import '../styles/admin.css';
 
@@ -154,6 +160,7 @@ export default function AdminDashboardPage() {
 
   const [forms, setForms] = useState([]);
   const [trainingCourses, setTrainingCourses] = useState([]);
+  const [trainingSections, setTrainingSections] = useState(null);
   const [posts, setPosts] = useState([]);
   const [clients, setClients] = useState([]);
   const [clientIndustries, setClientIndustries] = useState(null);
@@ -233,7 +240,7 @@ export default function AdminDashboardPage() {
   const [industryModalOpen, setIndustryModalOpen] = useState(false);
   const [savingIndustry, setSavingIndustry] = useState(false);
 
-  // Training Courses Filter + Modal State
+  // Training Courses & Sections Filter + Modal State
   const [courseFilterCat, setCourseFilterCat] = useState('all');
   const [courseSearch, setCourseSearch] = useState('');
   const [selectedCourse, setSelectedCourse] = useState(null);
@@ -243,6 +250,8 @@ export default function AdminDashboardPage() {
   const [coursePdfMode, setCoursePdfMode] = useState('url');
   const [coursePdfFile, setCoursePdfFile] = useState(null);
   const [savingCourse, setSavingCourse] = useState(false);
+  const [trainingSectionModalOpen, setTrainingSectionModalOpen] = useState(false);
+  const [savingTrainingSection, setSavingTrainingSection] = useState(false);
 
   // Users Filter + Modal State
   const [userSearch, setUserSearch] = useState('');
@@ -260,6 +269,7 @@ export default function AdminDashboardPage() {
   const anyModalOpen =
     formModalOpen ||
     courseModalOpen ||
+    trainingSectionModalOpen ||
     postModalOpen ||
     clientModalOpen ||
     industryModalOpen ||
@@ -278,6 +288,7 @@ export default function AdminDashboardPage() {
       if (e.key === 'Escape') {
         setFormModalOpen(false);
         setCourseModalOpen(false);
+        setTrainingSectionModalOpen(false);
         setPostModalOpen(false);
         setClientModalOpen(false);
         setIndustryModalOpen(false);
@@ -400,14 +411,27 @@ export default function AdminDashboardPage() {
         ? [...fRes.forms].sort((a, b) => Number(b.id) - Number(a.id))
         : null;
       let nextTrainingCourses = null;
+      let nextTrainingSections = null;
       if (tcHttp && tcHttp.ok) {
         const tcData = await tcHttp.json().catch(() => ({}));
         if (tcData.ok && Array.isArray(tcData.courses)) {
           nextTrainingCourses = [...tcData.courses].sort((a, b) => Number(b.id) - Number(a.id));
         }
+        if (tcData.ok && Array.isArray(tcData.sections)) {
+          nextTrainingSections = [...tcData.sections].sort(
+            (a, b) => Number(a.sort_order ?? 0) - Number(b.sort_order ?? 0) || Number(a.id ?? 0) - Number(b.id ?? 0)
+          );
+        } else {
+          nextTrainingSections = [...loadLocalTrainingSectionsFallback()].sort(
+            (a, b) => Number(a.sort_order ?? 0) - Number(b.sort_order ?? 0) || Number(a.id ?? 0) - Number(b.id ?? 0)
+          );
+        }
       } else if (!tcHttp || tcHttp.status === 404) {
         nextTrainingCourses = [...loadLocalTrainingCoursesFallback()].sort(
           (a, b) => Number(b.id) - Number(a.id)
+        );
+        nextTrainingSections = [...loadLocalTrainingSectionsFallback()].sort(
+          (a, b) => Number(a.sort_order ?? 0) - Number(b.sort_order ?? 0) || Number(a.id ?? 0) - Number(b.id ?? 0)
         );
       }
       const nextPosts = bRes.ok && Array.isArray(bRes.posts)
@@ -432,6 +456,7 @@ export default function AdminDashboardPage() {
 
       if (nextForms) setForms(nextForms);
       if (nextTrainingCourses) setTrainingCourses(nextTrainingCourses);
+      if (nextTrainingSections) setTrainingSections(nextTrainingSections);
       if (nextPosts) setPosts(nextPosts);
       if (nextClients) setClients(nextClients);
       if (nextIndustries) setClientIndustries(nextIndustries);
@@ -1496,10 +1521,163 @@ export default function AdminDashboardPage() {
     }
   };
 
+  // ==================== TRAINING SECTIONS (INSERT / UPDATE / DELETE) ====================
+  const handleAddTrainingSection = async ({ label, sort_order = 0, eyebrow = '', description = '' }) => {
+    const cleanLabel = String(label || '').trim();
+    const slug = normalizeTrainingSectionSlug(cleanLabel);
+    const cleanEyebrow = String(eyebrow || '').trim();
+    const cleanDescription = String(description || '').trim();
+    if (!cleanLabel || !slug) {
+      showToast('Training section name is required.', true);
+      return null;
+    }
+    setSavingTrainingSection(true);
+    try {
+      const res = await adminFetch('/api/training/sections', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          label: cleanLabel,
+          slug,
+          eyebrow: cleanEyebrow,
+          description: cleanDescription,
+          sort_order: Number(sort_order) || 0,
+        }),
+      });
+      if (res.status === 404) {
+        const current = loadLocalTrainingSectionsFallback();
+        if (
+          current.some(
+            (s) =>
+              (s.slug || s.value) === slug ||
+              (s.label || '').toLowerCase() === cleanLabel.toLowerCase()
+          )
+        ) {
+          throw new Error(`Training section "${cleanLabel}" already exists.`);
+        }
+        const nextId = current.reduce((max, s) => Math.max(max, Number(s.id) || 0), 0) + 1;
+        const nextOrder =
+          Number(sort_order) > 0
+            ? Number(sort_order)
+            : current.reduce((max, s) => Math.max(max, Number(s.sort_order) || 0), 0) + 1;
+        const created = {
+          id: nextId,
+          slug,
+          value: slug,
+          label: cleanLabel,
+          short: cleanLabel.split(/\s+/).slice(0, 2).join(' '),
+          eyebrow: cleanEyebrow,
+          description: cleanDescription,
+          sort_order: nextOrder,
+        };
+        const updated = [...current, created].sort(
+          (a, b) => Number(a.sort_order ?? 0) - Number(b.sort_order ?? 0) || Number(a.id ?? 0) - Number(b.id ?? 0)
+        );
+        saveLocalTrainingSectionsFallback(updated);
+        setTrainingSections(updated);
+        showToast(`Added training section "${cleanLabel}"`);
+        return created;
+      }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) throw new Error(data.error || 'Failed to add training section.');
+      showToast(`Added training section "${data.section.label}"`);
+      await fetchAll();
+      return data.section;
+    } catch (err) {
+      showToast(err.message || 'Failed to add training section.', true);
+      return null;
+    } finally {
+      setSavingTrainingSection(false);
+    }
+  };
+
+  const handleUpdateTrainingSection = async (section, { label, sort_order = 0, eyebrow = '', description = '' }) => {
+    const cleanLabel = String(label || '').trim();
+    const cleanEyebrow = String(eyebrow || '').trim();
+    const cleanDescription = String(description || '').trim();
+    if (!cleanLabel) {
+      showToast('Training section name is required.', true);
+      return null;
+    }
+    setSavingTrainingSection(true);
+    try {
+      const targetId = section.id ?? 0;
+      const res = await adminFetch(`/api/training/sections/${targetId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          label: cleanLabel,
+          eyebrow: cleanEyebrow,
+          description: cleanDescription,
+          sort_order: Number(sort_order) || 0,
+        }),
+      });
+      if (res.status === 404) {
+        const current = loadLocalTrainingSectionsFallback();
+        const slug = section.slug || section.value;
+        if (
+          current.some(
+            (s) =>
+              (s.id !== section.id && (s.slug || s.value) !== slug) &&
+              (s.label || '').toLowerCase() === cleanLabel.toLowerCase()
+          )
+        ) {
+          throw new Error(`Training section "${cleanLabel}" already exists.`);
+        }
+        const matchedExisting = current.some((s) => s.id === section.id || (s.slug || s.value) === slug);
+        const nextSections = (
+          matchedExisting
+            ? current.map((s) =>
+                s.id === section.id || (s.slug || s.value) === slug
+                  ? {
+                      ...s,
+                      label: cleanLabel,
+                      eyebrow: cleanEyebrow,
+                      description: cleanDescription,
+                      sort_order: Number(sort_order) || 0,
+                    }
+                  : s
+              )
+            : [
+                ...current,
+                {
+                  id: current.reduce((max, s) => Math.max(max, Number(s.id) || 0), 0) + 1,
+                  slug,
+                  value: slug,
+                  label: cleanLabel,
+                  eyebrow: cleanEyebrow,
+                  description: cleanDescription,
+                  sort_order: Number(sort_order) || 0,
+                },
+              ]
+        ).sort(
+          (a, b) => Number(a.sort_order ?? 0) - Number(b.sort_order ?? 0) || Number(a.id ?? 0) - Number(b.id ?? 0)
+        );
+        saveLocalTrainingSectionsFallback(nextSections);
+        setTrainingSections(nextSections);
+        showToast(`Updated training section to "${cleanLabel}"`);
+        return { ...section, label: cleanLabel, eyebrow: cleanEyebrow, description: cleanDescription, sort_order: Number(sort_order) || 0 };
+      }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) throw new Error(data.error || 'Failed to update training section.');
+      showToast(`Updated training section to "${data.section.label}"`);
+      await fetchAll();
+      return data.section;
+    } catch (err) {
+      showToast(err.message || 'Failed to update training section.', true);
+      return null;
+    } finally {
+      setSavingTrainingSection(false);
+    }
+  };
+
   // ==================== TRAINING COURSES HANDLERS ====================
   const openCreateCourseModal = () => {
     setEditingCourseId(null);
-    const defaultCat = courseFilterCat !== 'all' ? courseFilterCat : 'dg-transport';
+    const defaultCat =
+      courseFilterCat !== 'all'
+        ? courseFilterCat
+        : trainingSectionOptions[0]?.value || 'dg-transport';
     const maxOrder = trainingCourses.reduce((max, c) => Math.max(max, Number(c.sort_order || 0)), 0);
     setCourseState({
       ...EMPTY_TRAINING_COURSE,
@@ -1648,7 +1826,9 @@ export default function AdminDashboardPage() {
           ? `/api/library/forms/${item.id}`
           : type === 'training'
             ? `/api/training/courses/${item.id}`
-            : type === 'post'
+            : type === 'training-section'
+              ? `/api/training/sections/${item.id}`
+              : type === 'post'
               ? `/api/blog/posts/${item.id}`
               : type === 'client'
                 ? `/api/clients/${item.id}`
@@ -1667,6 +1847,21 @@ export default function AdminDashboardPage() {
         saveLocalTrainingCoursesFallback(remaining);
         setTrainingCourses(remaining);
         showToast(`Deleted training course "${item.title}"`);
+        setDeleteTarget(null);
+        return;
+      }
+      if (type === 'training-section' && res.status === 404) {
+        const slug = item.slug || item.value;
+        const remainingSections = loadLocalTrainingSectionsFallback().filter(
+          (s) => s.id !== item.id && (s.slug || s.value) !== slug
+        );
+        const remainingCourses = trainingCourses.filter((c) => c.category !== slug);
+        saveLocalTrainingSectionsFallback(remainingSections);
+        saveLocalTrainingCoursesFallback(remainingCourses);
+        setTrainingSections(remainingSections);
+        setTrainingCourses(remainingCourses);
+        if (courseFilterCat === slug) setCourseFilterCat('all');
+        showToast(`Deleted training section "${item.label}"`);
         setDeleteTarget(null);
         return;
       }
@@ -1698,7 +1893,9 @@ export default function AdminDashboardPage() {
           ? `Deleted "${item.title}"`
           : type === 'training'
             ? `Deleted training course "${item.title}"`
-            : type === 'post'
+            : type === 'training-section'
+              ? `Deleted training section "${item.label}"`
+              : type === 'post'
             ? `Deleted blog post "${item.title}"`
             : type === 'client'
               ? `Deleted client "${item.name}"`
@@ -1712,6 +1909,9 @@ export default function AdminDashboardPage() {
       );
       if (type === 'industry' && clientFilterSector === (item.slug || item.value)) {
         setClientFilterSector('all');
+      }
+      if (type === 'training-section' && courseFilterCat === (item.slug || item.value)) {
+        setCourseFilterCat('all');
       }
       if (type === 'inquiry' && selectedInquiry?.id === item.id) setSelectedInquiry(null);
       if (type === 'backup') {
@@ -1806,6 +2006,43 @@ export default function AdminDashboardPage() {
       return catOk && qOk;
     });
   }, [forms, formFilterCat, formSearch]);
+
+  const trainingSectionOptions = useMemo(() => {
+    const base =
+      trainingSections !== null
+        ? trainingSections.map((sec) => ({
+            id: sec.id,
+            slug: sec.slug || sec.value,
+            value: sec.slug || sec.value,
+            label: sec.label,
+            eyebrow: sec.eyebrow || '',
+            description: sec.description || '',
+            sort_order: Number(sec.sort_order ?? 0),
+          }))
+        : DEFAULT_TRAINING_SECTIONS.map((sec) => ({ ...sec }));
+    const map = new Map(base.map((s) => [s.value, s]));
+    trainingCourses.forEach((c) => {
+      if (c?.category && !map.has(c.category)) {
+        map.set(c.category, {
+          id: null,
+          slug: c.category,
+          value: c.category,
+          label: prettifyTrainingSectionSlug(c.category),
+          eyebrow: '',
+          description: '',
+          sort_order: 999,
+        });
+      }
+    });
+    return Array.from(map.values()).sort(
+      (a, b) => Number(a.sort_order ?? 0) - Number(b.sort_order ?? 0) || Number(a.id ?? 0) - Number(b.id ?? 0)
+    );
+  }, [trainingSections, trainingCourses]);
+
+  const trainingSectionLabelMap = useMemo(
+    () => Object.fromEntries(trainingSectionOptions.map((s) => [s.value, s.label])),
+    [trainingSectionOptions]
+  );
 
   const filteredTrainingCourses = useMemo(() => {
     const q = courseSearch.trim().toLowerCase();
@@ -2051,12 +2288,15 @@ export default function AdminDashboardPage() {
               canDelete={canDelete}
               courses={trainingCourses}
               filteredCourses={filteredTrainingCourses}
+              sections={trainingSectionOptions}
+              sectionLabelMap={trainingSectionLabelMap}
               courseFilterCat={courseFilterCat}
               setCourseFilterCat={setCourseFilterCat}
               courseSearch={courseSearch}
               setCourseSearch={setCourseSearch}
               loading={loading}
               onOpenCreateCourse={openCreateCourseModal}
+              onOpenSections={() => setTrainingSectionModalOpen(true)}
               onViewCourse={setSelectedCourse}
               onOpenEditCourse={openEditCourseModal}
               onDeleteCourse={(item) => setDeleteTarget({ type: 'training', item })}
@@ -2239,6 +2479,7 @@ export default function AdminDashboardPage() {
         editingCourseId={editingCourseId}
         courseState={courseState}
         setCourseState={setCourseState}
+        sections={trainingSectionOptions}
         pdfMode={coursePdfMode}
         setPdfMode={setCoursePdfMode}
         pdfFile={coursePdfFile}
@@ -2248,8 +2489,28 @@ export default function AdminDashboardPage() {
         onSubmit={handleSaveCourse}
       />
 
+      <TrainingSectionManagerModal
+        open={trainingSectionModalOpen}
+        sections={trainingSectionOptions}
+        countsBySection={Object.fromEntries(
+          trainingSectionOptions.map((s) => [
+            s.value,
+            trainingCourses.filter((c) => c.category === s.value).length,
+          ])
+        )}
+        canCreate={canCreate}
+        canEdit={canEdit}
+        canDelete={canDelete}
+        savingSection={savingTrainingSection}
+        onClose={() => setTrainingSectionModalOpen(false)}
+        onAddSection={handleAddTrainingSection}
+        onUpdateSection={handleUpdateTrainingSection}
+        onDeleteSection={(sec) => setDeleteTarget({ type: 'training-section', item: sec })}
+      />
+
       <TrainingCourseDetailModal
         selectedCourse={selectedCourse}
+        sectionLabelMap={trainingSectionLabelMap}
         canEdit={canEdit}
         onClose={() => setSelectedCourse(null)}
         onEdit={(course) => {
@@ -2331,6 +2592,7 @@ export default function AdminDashboardPage() {
       <DeleteConfirmModal
         deleteTarget={deleteTarget}
         deleting={deleting}
+        trainingSectionLabelMap={trainingSectionLabelMap}
         onClose={() => setDeleteTarget(null)}
         onConfirm={confirmDelete}
       />

@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { IMAGES, PORTALS } from '../data/shipmateData';
+import { openCookieSettings } from '../utils/cookieConsent';
 
 export default function Footer() {
   return (
@@ -79,6 +80,9 @@ export default function Footer() {
           <div style={{ display: 'flex', gap: 20 }}>
             <Link to="/admin">Admin Dashboard</Link>
             <Link to="/privacy-policy">Privacy Policy</Link>
+            <button type="button" className="footer-link-btn" onClick={openCookieSettings}>
+              Cookie Settings
+            </button>
             <Link to="/contact">Contact Us</Link>
             <Link to="/library">Regulatory Resources</Link>
           </div>

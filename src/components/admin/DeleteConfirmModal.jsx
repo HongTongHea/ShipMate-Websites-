@@ -1,8 +1,15 @@
+import { prettifyTrainingSectionSlug } from '../../data/trainingData';
 import { CancelIcon, DatabaseIcon, SectorIcon, TrashIcon } from '../Icons';
 import { formatBackupTimestamp, formatBytes } from './adminBackup';
 import { getInitials } from './adminConstants';
 
-export default function DeleteConfirmModal({ deleteTarget, deleting, onClose, onConfirm }) {
+export default function DeleteConfirmModal({
+  deleteTarget,
+  deleting,
+  trainingSectionLabelMap = {},
+  onClose,
+  onConfirm,
+}) {
   return (
     <div
       className={`modal-backdrop${deleteTarget ? ' open' : ''}`}
@@ -35,9 +42,11 @@ export default function DeleteConfirmModal({ deleteTarget, deleting, onClose, on
                           ? 'Delete Sample Client?'
                           : deleteTarget.type === 'training'
                             ? 'Delete Training Course Syllabus?'
-                            : deleteTarget.type === 'industry'
-                              ? 'Delete Industry?'
-                              : 'Delete Staff User?'}
+                            : deleteTarget.type === 'training-section'
+                              ? 'Delete Training Section?'
+                              : deleteTarget.type === 'industry'
+                                ? 'Delete Industry?'
+                                : 'Delete Staff User?'}
               </h3>
             </div>
             <button className="icon-btn" type="button" disabled={deleting} onClick={onClose} aria-label="Close modal">
@@ -60,7 +69,11 @@ export default function DeleteConfirmModal({ deleteTarget, deleting, onClose, on
                         ? 'client from the Sample Client List'
                         : deleteTarget.type === 'training'
                           ? 'training course syllabus from Hazmat Training'
-                          : deleteTarget.type === 'industry'
+                          : deleteTarget.type === 'training-section'
+                            ? (deleteTarget.item?.courseCount > 0
+                              ? `training section and its ${deleteTarget.item.courseCount} assigned ${deleteTarget.item.courseCount === 1 ? 'course syllabus' : 'course syllabi'}`
+                              : 'training section from Hazmat Training')
+                            : deleteTarget.type === 'industry'
                           ? (deleteTarget.item?.clientCount > 0
                             ? `industry and its ${deleteTarget.item.clientCount} assigned ${deleteTarget.item.clientCount === 1 ? 'client' : 'clients'}`
                             : 'industry from All Industries')
@@ -142,8 +155,24 @@ export default function DeleteConfirmModal({ deleteTarget, deleting, onClose, on
                       {deleteTarget.item.title}
                     </strong>
                     <span className="mono text-muted" style={{ fontSize: '0.76rem', wordBreak: 'break-all' }}>
-                      {deleteTarget.item.category === 'safety' ? 'Safety' : 'Dangerous Goods Transportation'} &bull;{' '}
-                      {deleteTarget.item.badge_label || 'COURSE SYLLABUS PDF'}
+                      {trainingSectionLabelMap[deleteTarget.item.category] ||
+                        prettifyTrainingSectionSlug(deleteTarget.item.category)}{' '}
+                      &bull; {deleteTarget.item.badge_label || 'COURSE SYLLABUS PDF'}
+                    </span>
+                  </div>
+                </>
+              ) : deleteTarget.type === 'training-section' ? (
+                <>
+                  <div className="adm-user-avatar" style={{ background: 'var(--navy-800)', color: '#FFFFFF' }}>
+                    SEC
+                  </div>
+                  <div style={{ minWidth: 0 }}>
+                    <strong style={{ color: 'var(--text-heading)', display: 'block' }}>
+                      {deleteTarget.item.label}
+                    </strong>
+                    <span className="mono text-muted" style={{ fontSize: '0.76rem' }}>
+                      {deleteTarget.item.slug || deleteTarget.item.value} &bull; {deleteTarget.item.courseCount ?? 0}{' '}
+                      {(deleteTarget.item.courseCount ?? 0) === 1 ? 'course' : 'courses'}
                     </span>
                   </div>
                 </>

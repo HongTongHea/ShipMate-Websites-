@@ -2,7 +2,12 @@ import { connect } from 'cloudflare:sockets';
 import { scryptSync } from 'node:crypto';
 import { REAL_BLOG_POSTS } from '../../src/data/blogData.js';
 import { SAMPLE_CLIENTS } from '../../src/data/shipmateData.js';
-import { DEFAULT_TRAINING_COURSES, normalizeTrainingCategory } from '../../src/data/trainingData.js';
+import {
+  DEFAULT_TRAINING_COURSES,
+  DEFAULT_TRAINING_SECTIONS,
+  normalizeTrainingCategory,
+  normalizeTrainingSectionSlug,
+} from '../../src/data/trainingData.js';
 
 const DEFAULT_CLIENT_SECTORS = Object.fromEntries(
   SAMPLE_CLIENTS.map((g, idx) => [g.id, { id: g.id, sector: g.sector, order: idx + 1 }])
@@ -952,6 +957,42 @@ async function ensureSeeded(env) {
     }
   }
 
+  // Ensure training_sections table exists & seed default sections if empty
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS training_sections (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        slug TEXT NOT NULL UNIQUE,
+        label TEXT NOT NULL,
+        eyebrow TEXT NOT NULL DEFAULT '',
+        description TEXT NOT NULL DEFAULT '',
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+      )`
+    )
+    .run();
+  await db.prepare('CREATE INDEX IF NOT EXISTS idx_training_sections_sort ON training_sections (sort_order)').run();
+
+  const trainingSectionCountRow = await db.prepare('SELECT COUNT(*) AS cnt FROM training_sections').first();
+  if ((!trainingSectionCountRow || Number(trainingSectionCountRow.cnt) === 0) && Array.isArray(DEFAULT_TRAINING_SECTIONS) && DEFAULT_TRAINING_SECTIONS.length > 0) {
+    await db.batch(
+      DEFAULT_TRAINING_SECTIONS.map((sec, idx) =>
+        db
+          .prepare(
+            'INSERT OR IGNORE INTO training_sections (slug, label, eyebrow, description, sort_order) VALUES (?, ?, ?, ?, ?)'
+          )
+          .bind(
+            sec.slug,
+            sec.label,
+            sec.eyebrow || '',
+            sec.description || '',
+            Number(sec.sort_order || idx + 1)
+          )
+      )
+    );
+  }
+
   // Ensure training_courses table exists & seed default 16 ShipMate course syllabi if empty
   await db
     .prepare(
@@ -1412,7 +1453,7 @@ export default {
             runtime: 'cloudflare-workers-d1',
             database: 'shipmate_db (Cloudflare D1)',
             host: 'Cloudflare Edge',
-            tables: ['admin_users', 'library_forms', 'blog_posts', 'sample_clients', 'training_courses', 'hazdox_inquiries', 'email_settings'],
+            tables: ['admin_users', 'library_forms', 'blog_posts', 'sample_clients', 'training_sections', 'training_courses', 'hazdox_inquiries', 'email_settings'],
             formsCount: Number(f?.c || 0),
             usersCount: Number(u?.c || 0),
             postsCount: Number(p?.c || 0),
@@ -1701,6 +1742,142 @@ export default {
         }
       }
 
+      // -------------------- TRAINING SECTIONS (CRUD) --------------------
+      const mapTrainingSection = (row) => ({
+        id: Number(row.id),
+        slug: row.slug,
+        value: row.slug,
+        label: row.label,
+        eyebrow: row.eyebrow || '',
+        description: row.description || '',
+        sort_order: Number(row.sort_order || 0),
+        created_at: row.created_at,
+        updated_at: row.updated_at,
+      });
+
+      if (pathname === '/api/training/sections') {
+        if (method === 'GET') {
+          const { results = [] } = await db
+            .prepare('SELECT * FROM training_sections ORDER BY sort_order ASC, id ASC')
+            .all();
+          return jsonResponse({ ok: true, sections: results.map(mapTrainingSection) }, 200, corsHeaders);
+        }
+
+        if (method === 'POST') {
+          const auth = await requireAdminAuth(request, env, corsHeaders);
+          if (auth.error) return auth.error;
+          if (!hasUserPermission(auth.user, 'create')) {
+            return jsonResponse({ ok: false, error: 'You do not have permission to add training sections.' }, 403, corsHeaders);
+          }
+
+          const body = await readJsonBody(request);
+          const label = String(body.label || '').trim();
+          const slug = normalizeTrainingSectionSlug(body.slug || label);
+          const eyebrow = String(body.eyebrow || '').trim();
+          const description = String(body.description || '').trim();
+          const requestedOrder = Number(body.sort_order);
+
+          if (!label || !slug) {
+            return jsonResponse({ ok: false, error: 'Training section name is required.' }, 400, corsHeaders);
+          }
+
+          const existing = await db
+            .prepare('SELECT id FROM training_sections WHERE slug = ? OR LOWER(label) = LOWER(?) LIMIT 1')
+            .bind(slug, label)
+            .first();
+          if (existing) {
+            return jsonResponse({ ok: false, error: `Training section "${label}" already exists.` }, 409, corsHeaders);
+          }
+
+          let sortOrder = Number.isFinite(requestedOrder) && requestedOrder > 0 ? Math.floor(requestedOrder) : 0;
+          if (!sortOrder) {
+            const maxRow = await db.prepare('SELECT COALESCE(MAX(sort_order), 0) AS m FROM training_sections').first();
+            sortOrder = Number(maxRow?.m || 0) + 1;
+          }
+
+          const now = new Date().toISOString();
+          const res = await db
+            .prepare(
+              'INSERT INTO training_sections (slug, label, eyebrow, description, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+            )
+            .bind(slug, label, eyebrow, description, sortOrder, now, now)
+            .run();
+          const created = await db
+            .prepare('SELECT * FROM training_sections WHERE id = ?')
+            .bind(res.meta.last_row_id)
+            .first();
+          return jsonResponse({ ok: true, section: mapTrainingSection(created) }, 201, corsHeaders);
+        }
+      }
+
+      const trainingSectionMatch = pathname.match(/^\/api\/training\/sections\/(\d+)$/);
+      if (trainingSectionMatch) {
+        const id = Number(trainingSectionMatch[1]);
+        const auth = await requireAdminAuth(request, env, corsHeaders);
+        if (auth.error) return auth.error;
+
+        if (method === 'PUT') {
+          if (!hasUserPermission(auth.user, 'edit')) {
+            return jsonResponse({ ok: false, error: 'You do not have permission to edit training sections.' }, 403, corsHeaders);
+          }
+          const existing = await db.prepare('SELECT * FROM training_sections WHERE id = ?').bind(id).first();
+          if (!existing) return jsonResponse({ ok: false, error: 'Training section not found.' }, 404, corsHeaders);
+
+          const body = await readJsonBody(request);
+          const label = String(body.label ?? existing.label).trim();
+          const eyebrow = body.eyebrow !== undefined ? String(body.eyebrow || '').trim() : existing.eyebrow || '';
+          const description =
+            body.description !== undefined ? String(body.description || '').trim() : existing.description || '';
+          const sortOrder =
+            body.sort_order !== undefined && body.sort_order !== ''
+              ? Number(body.sort_order) || 0
+              : Number(existing.sort_order || 0);
+          if (!label) return jsonResponse({ ok: false, error: 'Training section name is required.' }, 400, corsHeaders);
+
+          const conflict = await db
+            .prepare('SELECT id FROM training_sections WHERE LOWER(label) = LOWER(?) AND id <> ? LIMIT 1')
+            .bind(label, id)
+            .first();
+          if (conflict) {
+            return jsonResponse({ ok: false, error: `Training section "${label}" already exists.` }, 409, corsHeaders);
+          }
+
+          const now = new Date().toISOString();
+          await db
+            .prepare(
+              'UPDATE training_sections SET label = ?, eyebrow = ?, description = ?, sort_order = ?, updated_at = ? WHERE id = ?'
+            )
+            .bind(label, eyebrow, description, sortOrder, now, id)
+            .run();
+          const updated = await db.prepare('SELECT * FROM training_sections WHERE id = ?').bind(id).first();
+          return jsonResponse({ ok: true, section: mapTrainingSection(updated) }, 200, corsHeaders);
+        }
+
+        if (method === 'DELETE') {
+          if (!hasUserPermission(auth.user, 'delete')) {
+            return jsonResponse({ ok: false, error: 'You do not have permission to delete training sections.' }, 403, corsHeaders);
+          }
+          const existing = await db.prepare('SELECT * FROM training_sections WHERE id = ?').bind(id).first();
+          if (!existing) return jsonResponse({ ok: false, error: 'Training section not found.' }, 404, corsHeaders);
+
+          const countRow = await db
+            .prepare('SELECT COUNT(*) AS cnt FROM training_courses WHERE category = ?')
+            .bind(existing.slug)
+            .first();
+          const deletedCoursesCount = Number(countRow?.cnt || 0);
+
+          await db.batch([
+            db.prepare('DELETE FROM training_courses WHERE category = ?').bind(existing.slug),
+            db.prepare('DELETE FROM training_sections WHERE id = ?').bind(id),
+          ]);
+          return jsonResponse(
+            { ok: true, deletedId: id, deletedSlug: existing.slug, deletedCoursesCount },
+            200,
+            corsHeaders
+          );
+        }
+      }
+
       // -------------------- TRAINING COURSES CRUD --------------------
       const mapTrainingCourse = (row) => ({
         id: Number(row.id),
@@ -1730,11 +1907,22 @@ export default {
             params.push(like, like, like);
           }
           const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
-          const { results } = await db
-            .prepare(`SELECT * FROM training_courses ${where} ORDER BY id DESC`)
-            .bind(...params)
-            .all();
-          return jsonResponse({ ok: true, courses: results.map(mapTrainingCourse) }, 200, corsHeaders);
+          const [{ results = [] }, { results: sectionRows = [] }] = await Promise.all([
+            db
+              .prepare(`SELECT * FROM training_courses ${where} ORDER BY id DESC`)
+              .bind(...params)
+              .all(),
+            db.prepare('SELECT * FROM training_sections ORDER BY sort_order ASC, id ASC').all(),
+          ]);
+          return jsonResponse(
+            {
+              ok: true,
+              courses: results.map(mapTrainingCourse),
+              sections: sectionRows.map(mapTrainingSection),
+            },
+            200,
+            corsHeaders
+          );
         }
 
         if (method === 'POST') {
@@ -3164,7 +3352,7 @@ export default {
           return jsonResponse({ ok: false, error: 'Only Admin users can manage database backups and restores.' }, 403, corsHeaders);
         }
 
-        const BACKUP_TABLES = ['admin_users', 'categories', 'library_forms', 'blog_posts', 'client_industries', 'sample_clients', 'training_courses', 'email_settings', 'hazdox_inquiries'];
+        const BACKUP_TABLES = ['admin_users', 'categories', 'library_forms', 'blog_posts', 'client_industries', 'sample_clients', 'training_sections', 'training_courses', 'email_settings', 'hazdox_inquiries'];
         const ALLOWED_BACKUP_TABLE_SET = new Set(BACKUP_TABLES);
 
         const escapeSqliteLiteral = (value) => {

@@ -154,7 +154,7 @@ export default function Header({ onOpenSearch }) {
               <kbd>&#8984;K</kbd>
             </button>
 
-            <LanguageSwitcher />
+            <LanguageSwitcher scope="site" />
 
             <button
               className="theme-toggle"

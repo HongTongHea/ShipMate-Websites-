@@ -3,9 +3,9 @@ import { Link } from 'react-router-dom';
 import { EditIcon, ExternalIcon, EyeIcon, RefreshIcon, SearchIcon, TrashIcon } from '../Icons';
 import AdminTablePagination, { useTablePagination } from './AdminTablePagination';
 import {
-  TRAINING_CATEGORY_LABEL_MAP,
-  TRAINING_CATEGORY_OPTIONS,
+  DEFAULT_TRAINING_SECTIONS,
   getTrainingPdfFilename,
+  prettifyTrainingSectionSlug,
   resolveTrainingPdfUrl,
 } from '../../data/trainingData';
 import { apiUrl } from '../../utils/api';
@@ -16,12 +16,15 @@ export default function TrainingCoursesTab({
   canDelete = true,
   courses = [],
   filteredCourses = [],
+  sections = DEFAULT_TRAINING_SECTIONS,
+  sectionLabelMap = {},
   courseFilterCat = 'all',
   setCourseFilterCat,
   courseSearch = '',
   setCourseSearch,
   loading = false,
   onOpenCreateCourse,
+  onOpenSections,
   onViewCourse,
   onOpenEditCourse,
   onDeleteCourse,
@@ -34,8 +37,7 @@ export default function TrainingCoursesTab({
     pagination.setCurrentPage(1);
   }, [firstCourseId, courseFilterCat, courseSearch]);
 
-  const dgCount = courses.filter((c) => c.category === 'dg-transport').length;
-  const safetyCount = courses.filter((c) => c.category === 'safety').length;
+  const sectionList = Array.isArray(sections) && sections.length > 0 ? sections : DEFAULT_TRAINING_SECTIONS;
 
   return (
     <>
@@ -43,7 +45,8 @@ export default function TrainingCoursesTab({
         <div>
           <h1>Training Courses &amp; Syllabi</h1>
           <div className="adm-topbar-sub">
-            Manage Dangerous Goods Transportation ({dgCount}) &amp; Safety ({safetyCount}) Course Syllabus PDFs synced live to{' '}
+            Manage {courses.length} Course Syllabus PDFs across {sectionList.length}{' '}
+            {sectionList.length === 1 ? 'Training Section' : 'Training Sections'} synced live to{' '}
             <Link to="/training" target="_blank" rel="noopener noreferrer" className="text-green" style={{ fontWeight: 600 }}>
               /training
             </Link>
@@ -55,6 +58,11 @@ export default function TrainingCoursesTab({
               + Add Course Syllabus
             </button>
           )}
+          {(canCreate || canEdit || canDelete) && onOpenSections && (
+            <button type="button" className="btn btn-outline btn-sm" onClick={onOpenSections}>
+              <EditIcon /> Manage Training Sections
+            </button>
+          )}
           <button type="button" className="btn btn-outline btn-sm" onClick={onRefresh} disabled={loading}>
             <RefreshIcon spinning={loading} /> {loading ? 'Refreshing...' : 'Refresh'}
           </button>
@@ -63,6 +71,30 @@ export default function TrainingCoursesTab({
 
       {/* Section Filter Pills */}
       <div className="adm-card" style={{ marginBottom: 18, padding: '14px 16px' }}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 8,
+            marginBottom: 10,
+          }}
+        >
+          <strong style={{ fontSize: '0.86rem', color: 'var(--text-heading)' }}>
+            Training Sections ({sectionList.length})
+          </strong>
+          {(canCreate || canEdit || canDelete) && onOpenSections && (
+            <button
+              type="button"
+              className="btn btn-outline btn-sm"
+              style={{ padding: '4px 10px', fontSize: '0.76rem' }}
+              onClick={onOpenSections}
+            >
+              + Insert / Update / Delete Sections
+            </button>
+          )}
+        </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
           <button
             type="button"
@@ -72,17 +104,18 @@ export default function TrainingCoursesTab({
           >
             All Training Courses ({courses.length})
           </button>
-          {TRAINING_CATEGORY_OPTIONS.map((opt) => {
-            const count = courses.filter((c) => c.category === opt.value).length;
+          {sectionList.map((sec) => {
+            const slug = sec.slug || sec.value;
+            const count = courses.filter((c) => c.category === slug).length;
             return (
               <button
-                key={opt.value}
+                key={slug}
                 type="button"
-                className={`filter-btn${courseFilterCat === opt.value ? ' active' : ''}`}
+                className={`filter-btn${courseFilterCat === slug ? ' active' : ''}`}
                 style={{ padding: '6px 12px', fontSize: '0.8rem' }}
-                onClick={() => setCourseFilterCat(opt.value)}
+                onClick={() => setCourseFilterCat(slug)}
               >
-                {opt.label} ({count})
+                {sec.label} ({count})
               </button>
             );
           })}
@@ -115,11 +148,14 @@ export default function TrainingCoursesTab({
               aria-label="Filter training section"
             >
               <option value="all">All Sections ({courses.length})</option>
-              {TRAINING_CATEGORY_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label} ({courses.filter((c) => c.category === opt.value).length})
-                </option>
-              ))}
+              {sectionList.map((sec) => {
+                const slug = sec.slug || sec.value;
+                return (
+                  <option key={slug} value={slug}>
+                    {sec.label} ({courses.filter((c) => c.category === slug).length})
+                  </option>
+                );
+              })}
             </select>
             <div style={{ position: 'relative' }}>
               <span
@@ -172,6 +208,9 @@ export default function TrainingCoursesTab({
                   const pdfHref = resolveTrainingPdfUrl(rawPdf, apiUrl);
                   const pdfFilename = getTrainingPdfFilename(rawPdf);
                   const isSafety = course.category === 'safety';
+                  const sectionLabel =
+                    sectionLabelMap[course.category] ||
+                    prettifyTrainingSectionSlug(course.category);
                   return (
                     <tr key={course.id || course.title}>
                       <td className="mono text-muted" style={{ fontWeight: 600 }}>#{rowNum}</td>
@@ -193,7 +232,7 @@ export default function TrainingCoursesTab({
                             color: isSafety ? 'var(--text-accent-green)' : 'var(--eyebrow-navy-text)',
                           }}
                         >
-                          {TRAINING_CATEGORY_LABEL_MAP[course.category] || 'Dangerous Goods Transportation'}
+                          {sectionLabel}
                         </span>
                       </td>
                       <td>

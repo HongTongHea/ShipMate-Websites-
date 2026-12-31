@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { IMAGES } from '../data/shipmateData';
 import useDocumentTitle from '../hooks/useDocumentTitle';
+import { openCookieSettings } from '../utils/cookieConsent';
 
 export default function PrivacyPolicyPage() {
   useDocumentTitle('Privacy Policy');
@@ -41,7 +42,24 @@ export default function PrivacyPolicyPage() {
               resource links in our Compliance Library connect to official government and standards bodies.
             </p>
 
-            <h3 style={{ marginTop: 24 }}>4. Contact Regarding Privacy</h3>
+            <h3 style={{ marginTop: 24 }}>4. Cookies &amp; Browser Storage</h3>
+            <p className="text-muted">
+              ShipMate uses strictly necessary cookies and local browser storage to support core navigation,
+              form reliability, and your cookie consent choice. With your permission, we also store optional
+              preference cookies (such as light/dark theme and display language) and analytics cookies to help
+              improve our compliance resources.
+            </p>
+            <div style={{ marginTop: 14 }}>
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                onClick={openCookieSettings}
+              >
+                Manage Cookie Preferences
+              </button>
+            </div>
+
+            <h3 style={{ marginTop: 24 }}>5. Contact Regarding Privacy</h3>
             <p className="text-muted">
               Questions or data requests may be directed to <strong>ShipMate, Inc.</strong>, 780 Buckaroo Trail,
               Suite D, PO Box 787, Sisters, OR 97759-0787, by calling <strong>+1 (310) 370-3600</strong>, or emailing{' '}

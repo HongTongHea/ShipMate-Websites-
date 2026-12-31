@@ -4,6 +4,7 @@ import Header from './Header';
 import Footer from './Footer';
 import ScrollToTopButton from './ScrollToTopButton';
 import SearchModal from './SearchModal';
+import CookieConsent from './CookieConsent';
 
 export default function Layout() {
   const [searchOpen, setSearchOpen] = useState(false);
@@ -32,6 +33,7 @@ export default function Layout() {
       </main>
       <Footer />
       <ScrollToTopButton />
+      <CookieConsent />
       <SearchModal open={searchOpen} onClose={() => setSearchOpen(false)} />
     </>
   );
